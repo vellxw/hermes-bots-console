@@ -12,17 +12,23 @@ from dashboard.storage import (
 )
 
 
-def test_profile_storage_is_hermes_home_scoped_and_not_installed_plugin(tmp_path):
-    hermes_home = tmp_path / "hermes-home"
-    root = profile_storage_root("researcher", hermes_home=hermes_home)
-
-    assert root == hermes_home / "profiles" / "researcher" / "plugin-data" / "hermes-bots-console"
-    assert "/plugins/" not in root.as_posix()
+@pytest.mark.parametrize("name", ["default", "researcher"])
+def test_storage_uses_hermes_resolver_under_named_dashboard(name, profile_dirs, monkeypatch):
+    monkeypatch.setenv("HERMES_HOME", str(profile_dirs["researcher"]))
+    root = profile_storage_root(name)
+    assert root == profile_dirs[name] / "plugin-data" / "hermes-bots-console"
     assert root.is_dir()
-    if os.name != 'nt':  # Windows reports synthetic permission bits, not POSIX modes
+    if os.name != "nt":
         assert stat.S_IMODE(root.stat().st_mode) == 0o700
-        assert stat.S_IMODE((hermes_home / "profiles").stat().st_mode) == 0o700
-        assert stat.S_IMODE((hermes_home / "profiles" / "researcher" / "plugin-data").stat().st_mode) == 0o700
+
+
+@pytest.mark.parametrize("override", [True, False])
+def test_missing_profile_never_creates_storage(profile_dirs, tmp_path, override):
+    dest = tmp_path / "override" if override else None
+    with pytest.raises(FileNotFoundError, match="Unknown Hermes profile"):
+        profile_storage_root("missing", data_dir=dest)
+    assert not (profile_dirs["default"] / "profiles" / "missing").exists()
+    assert not (tmp_path / "override").exists()
 
 
 def test_atomic_json_write_is_private_and_replaces_existing_data(tmp_path):

@@ -22,7 +22,7 @@ Hermes Bot Command adds a **Bots** tab to the Hermes Dashboard. It gives you:
 - **Roster of profiles** — view all your Hermes bots at a glance
 - **Per-bot chat** — open profile-scoped chat sessions directly from the roster
 - **Native groups** — create and manage Hermes groups with member events
-- **Turbo policy** — Planning, Simulation and Autonomous modes per profile
+- **Turbo preferences** — advisory Planning, Simulation and Autonomous modes per profile
 - **Live Bot Screens** — watch and control a bot's isolated desktop in real time
 - **Mobile-first** — full touch support, fullscreen viewer, single-column layout
 - **Desktop 3-pane workspace** — rail + chat + inspector from 1180px up
@@ -70,7 +70,7 @@ Navigate to the authenticated Dashboard and choose **Bots**. The first useful pa
 1. Check that the expected Hermes profiles appear.
 2. Open a bot and send a harmless message.
 3. Create or select a native Hermes group and verify its member events in the room log.
-4. Use Planning or Simulation while testing. Turbo Autonomous still pauses for login, MFA/CAPTCHA, payment, irreversible, legal, security and other high-risk operations.
+4. Choose a Turbo preference to record the intended scope for a profile. These modes and the grant ledger are advisory. They do not change agent tool execution or pause sensitive actions. Hermes handles runtime approval prompts.
 
 ---
 
@@ -80,7 +80,7 @@ Navigate to the authenticated Dashboard and choose **Bots**. The first useful pa
 |---|---|---|---|
 | Dashboard roster and chat | Supported with Hermes | Supported with Hermes | Supported with Hermes |
 | Native groups | Supported | Supported | Supported |
-| Profile-scoped Turbo policy | Supported | Supported | Supported |
+| Profile-scoped Turbo preferences | Supported | Supported | Supported |
 | Attachments and voice adapters | Depends on Hermes/provider | Depends on Hermes/provider | Depends on Hermes/provider |
 | Isolated desktop viewer | Supported when the gateway has Bot Desktop dependencies | Use a remote Linux gateway | Use a remote Linux gateway |
 
@@ -92,7 +92,7 @@ Client OS and gateway OS are separate. A Windows or macOS Dashboard client can u
 
 - The Dashboard stays behind Hermes authentication and the operator's network controls.
 - Every bot, browser profile, desktop, display socket, gateway socket and lease must match one profile.
-- Groups, Turbo policy, attachments and voice staging use Hermes profile-scoped persistent storage. The plugin does not write mutable state beside its installed files.
+- Groups, Turbo preferences, attachments and voice staging use Hermes profile-scoped persistent storage. The plugin does not write mutable state beside its installed files.
 - Attachments are temporary, size- and MIME-checked, written atomically and cleaned by TTL. Chat messages retain descriptors, not file bytes or system paths.
 - Grants store account labels and capabilities, never passwords, tokens, cookies, OTPs, connection strings or chat payloads.
 - The isolated viewer must not be exposed as public RFB, VNC, websockify, RDP or SSH.
@@ -126,10 +126,12 @@ The plugin does not patch Hermes core. If a required Hermes hook is not public, 
 At runtime the default location is:
 
 ```text
-$HERMES_HOME/profiles/<profile>/plugin-data/hermes-bots-console/
+<directory returned by Hermes for this profile>/plugin-data/hermes-bots-console/
 ```
 
 `HERMES_PLUGIN_DATA_DIR` may be set by a deployment or test harness; it becomes a directory containing one subdirectory per profile. Files are mode 0600 and directories are mode 0700 where the platform supports those permissions.
+
+Versions through the original catalog submission could write default-profile data under `profiles/default/plugin-data/hermes-bots-console` or nest `profiles/<name>` beneath an active named profile. When upgrading an affected installation, stop the dashboard, back up both locations and copy the verified profile’s data into its resolved directory before restarting. Preserve newer destination files.
 
 Older local installations may have `groups.json`, `turbo.json`, `attachments/<profile>/` or `voice/<profile>/` beside the plugin. The first access copies compatible data to the profile directory, rejects symlinks, keeps the legacy copy for rollback and never migrates groups into a non-default profile.
 
@@ -183,7 +185,7 @@ npm run pack       # build release archive
 
 ## Release and catalog status
 
-The last published tag is **`0.5.0-rc.1`**. The open review branch includes unreleased fixes and a distinct `index-v055.js` entry. `catalog-entry.yaml` describes the honest capabilities and known Linux viewer limitation.
+The previous catalog submission used **`0.5.0-rc.1`**. The current entry and its integrity digest are defined in `dashboard/manifest.json`. `catalog-entry.yaml` describes the honest capabilities and known Linux viewer limitation.
 
 Before a public release, the maintainer must:
 

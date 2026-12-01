@@ -123,7 +123,7 @@
       "gateway_socket": "/run/hermes/researcher/gateway.sock",
       "lease": {"holder": "agent", "status": "held", "viewer_id": "viewer-researcher"},
       "authorization": {"service": "gmail", "account": "demo@example.com", "capabilities": ["read"], "persistent": true},
-      "response": {"text": "# Dry run\n\n**Contrato listo**.", "voice_mime_type": "audio/webm", "attachment_type": "text/markdown"},
+      "response": {"text": "# Dry run\n\n**Contract ready**.", "voice_mime_type": "audio/webm", "attachment_type": "text/markdown"},
       "screen": {"rfb_protocol": "003.008", "width": 1440, "height": 900},
       "group": {"room_id": "hermes-bots-dry-run-researcher", "thread_id": "thread-hermes-bots-dry-run-researcher", "methods": ["groups.list", "groups.create", "groups.log", "groups.send", "groups.state", "groups.stop"]},
       "browser_flow": {"site": "example.com", "accounts": ["demo@example.com", "reviewer@example.com"], "selected_account": "demo@example.com", "modes": ["planning", "simulation", "autonomous"], "external_effects": false}

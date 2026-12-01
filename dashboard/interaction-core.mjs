@@ -1,24 +1,24 @@
 // Pure policy, attachment and Markdown primitives shared by the Bot Command UI and tests.
 export const TURBO_MODES = ['planning', 'simulation', 'autonomous'];
 export const TURBO_MODE_LABELS = {
-  planning: 'Planificación Turbo',
-  simulation: 'Simulación Turbo',
-  autonomous: 'Turbo Autónomo',
+  planning: "Turbo planning",
+  simulation: "Turbo simulation",
+  autonomous: "Turbo autonomous",
 };
 export const TURBO_MODE_EXPLANATIONS = {
-  planning: 'Descompone la tarea y no realiza escrituras externas.',
-  simulation: 'Puede leer y preparar borradores, pero nunca confirma acciones externas.',
-  autonomous: 'Ejecuta con grants vigentes y solo detiene el flujo ante excepciones protegidas.',
+  planning: "Planning preference for read-only work.",
+  simulation: "Simulation preference for drafting and reviewing proposed changes.",
+  autonomous: "Autonomous preference for tracking intended actions. Hermes controls tool execution and approval prompts.",
 };
 export const TURBO_EXCEPTIONS = Object.freeze([
   'ambiguous_account', 'identity_required', 'mfa_or_captcha', 'payment',
   'irreversible_delete', 'security_change', 'legal_action', 'high_risk',
 ]);
 export const TURBO_EXCEPTION_LABELS = Object.freeze({
-  ambiguous_account: 'Cuenta ambigua', identity_required: 'Identidad obligatoria',
-  mfa_or_captcha: 'MFA/CAPTCHA', payment: 'Pago',
-  irreversible_delete: 'Borrado irreversible o masivo', security_change: 'Cambio de seguridad',
-  legal_action: 'Acción legal', high_risk: 'Riesgo alto',
+  ambiguous_account: "Ambiguous account", identity_required: "Identity required",
+  mfa_or_captcha: 'MFA/CAPTCHA', payment: "Payment",
+  irreversible_delete: "Irreversible or bulk deletion", security_change: "Security change",
+  legal_action: "Legal action", high_risk: "High risk",
 });
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
@@ -46,7 +46,7 @@ const EXT_MIME = {
 };
 
 export function modeLabel(mode) {
-  if (!Object.hasOwn(TURBO_MODE_LABELS, mode)) throw new Error('Modo Turbo inválido');
+  if (!Object.hasOwn(TURBO_MODE_LABELS, mode)) throw new Error("Invalid Turbo mode");
   return TURBO_MODE_LABELS[mode];
 }
 
@@ -55,7 +55,7 @@ export function modeAllows(mode, capability) {
 }
 
 export function modePolicy(mode) {
-  if (!TURBO_MODES.includes(mode)) throw new Error('Modo Turbo inválido');
+  if (!TURBO_MODES.includes(mode)) throw new Error("Invalid Turbo mode");
   return {
     mode,
     label: modeLabel(mode),
@@ -70,7 +70,7 @@ export function modePolicy(mode) {
 }
 
 export function requiresConfirmation(mode, operation = {}) {
-  if (!TURBO_MODES.includes(mode)) throw new Error('Modo Turbo inválido');
+  if (!TURBO_MODES.includes(mode)) throw new Error("Invalid Turbo mode");
   const exceptions = [...(Array.isArray(operation.exceptions) ? operation.exceptions : []), operation.exception, operation.risk].filter(Boolean);
   if (exceptions.length) return true;
   const capability = String(operation.capability || operation.action || '').trim();
@@ -80,18 +80,18 @@ export function requiresConfirmation(mode, operation = {}) {
 }
 
 export function createTurboState(profile, { clock = Date.now } = {}) {
-  if (!PROFILE_RE.test(String(profile || ''))) throw new Error('Perfil inválido');
+  if (!PROFILE_RE.test(String(profile || ''))) throw new Error("Invalid profile");
   return { profile, mode: 'planning', grants: [], audit: [], updatedAt: clock() };
 }
 
 export function setTurboMode(state, mode, { clock = Date.now } = {}) {
-  if (!state || !TURBO_MODES.includes(mode)) throw new Error('Modo Turbo inválido');
+  if (!state || !TURBO_MODES.includes(mode)) throw new Error("Invalid Turbo mode");
   const at = clock();
   return { ...state, mode, updatedAt: at, audit: [...(state.audit || []), { event: 'mode.changed', mode, at }] };
 }
 
 export function createGrantLedger(profile) {
-  if (!PROFILE_RE.test(String(profile || ''))) throw new Error('Perfil inválido');
+  if (!PROFILE_RE.test(String(profile || ''))) throw new Error("Invalid profile");
   return { profile, grants: [], updatedAt: Date.now() };
 }
 
@@ -100,8 +100,8 @@ function cleanGrant(input) {
   const account = String(input?.account || '').trim().slice(0, 160);
   const capabilities = [...new Set((Array.isArray(input?.capabilities) ? input.capabilities : []).map(String).map(x => x.trim()).filter(Boolean))].slice(0, 32);
   const status = String(input?.status || 'active').trim();
-  if (!service || !account || !capabilities.length) throw new Error('Grant incompleto');
-  if (!['active', 'revoked', 'pending'].includes(status)) throw new Error('Estado de grant inválido');
+  if (!service || !account || !capabilities.length) throw new Error("Incomplete grant");
+  if (!['active', 'revoked', 'pending'].includes(status)) throw new Error("Invalid grant state");
   return { service, account, capabilities, persistent: Boolean(input?.persistent), scope: input?.persistent ? 'profile' : 'once', status, grantedAt: Date.now(), ...(input?.expiresAt == null ? {} : { expiresAt: Number(input.expiresAt) }) };
 }
 
@@ -134,13 +134,13 @@ export function authorizationDecision(mode, ledger, operation = {}) {
 
 export function grantChoice(choice) {
   const actions = { once: { action: 'allow_once', persistent: false, scope: 'once', status: 'active' }, always: { action: 'enable_always', persistent: true, scope: 'profile', status: 'active' }, cancel: { action: 'cancel', persistent: false, scope: 'once', status: 'cancelled' } };
-  if (!actions[choice]) throw new Error('Decisión de grant inválida');
+  if (!actions[choice]) throw new Error("Invalid grant decision");
   return { ...actions[choice] };
 }
 
 function cleanName(value) {
   const name = String(value || '').trim();
-  if (!name || name.length > 240 || name.includes('/') || name.includes('\\') || name === '.' || name === '..' || name.includes('\0') || /[\u0000-\u001f]/.test(name)) throw new Error('nombre de archivo inválido');
+  if (!name || name.length > 240 || name.includes('/') || name.includes('\\') || name === '.' || name === '..' || name.includes('\0') || /[\u0000-\u001f]/.test(name)) throw new Error("Invalid file name");
   return name;
 }
 
@@ -155,11 +155,11 @@ function mimeKind(mime) {
 export function normalizeAttachment(input) {
   const name = cleanName(input?.name);
   const size = Number(input?.size || 0);
-  if (!Number.isFinite(size) || size < 0 || size > MAX_ATTACHMENT_BYTES) throw new Error('El adjunto es demasiado grande');
+  if (!Number.isFinite(size) || size < 0 || size > MAX_ATTACHMENT_BYTES) throw new Error("Attachment is too large");
   const extension = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
   const type = String(input?.type || EXT_MIME[extension] || 'application/octet-stream').toLowerCase().split(';')[0];
-  if (!SAFE_MIME.has(type) && !type.startsWith('image/') && !type.startsWith('audio/') && !type.startsWith('video/')) throw new Error('tipo MIME no permitido');
-  if (EXT_MIME[extension] && type !== EXT_MIME[extension] && !(type === 'application/octet-stream' && extension === 'bin')) throw new Error('tipo MIME no coincide con la extensión');
+  if (!SAFE_MIME.has(type) && !type.startsWith('image/') && !type.startsWith('audio/') && !type.startsWith('video/')) throw new Error("MIME type is not allowed");
+  if (EXT_MIME[extension] && type !== EXT_MIME[extension] && !(type === 'application/octet-stream' && extension === 'bin')) throw new Error("MIME type does not match the extension");
   return { id: String(input?.id || `attachment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`), name, type, size, kind: mimeKind(type), source: String(input?.source || 'file'), status: 'ready' };
 }
 

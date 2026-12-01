@@ -39,14 +39,14 @@ def _clone(value: Any) -> Any:
 def assert_profile(profile: Any) -> str:
     value = str(profile or "")
     if not PROFILE_RE.fullmatch(value):
-        raise ValueError("Perfil inválido")
+        raise ValueError("Invalid profile")
     return value
 
 
 def _assert_safe(value: Any, path: str = "") -> None:
     if isinstance(value, str):
         if SECRET_VALUE_RE.search(value):
-            raise ValueError(f"Valor secreto no permitido: {path}")
+            raise ValueError(f"Secret value is not allowed: {path}")
         return
     if isinstance(value, list):
         for index, item in enumerate(value):
@@ -56,9 +56,9 @@ def _assert_safe(value: Any, path: str = "") -> None:
         return
     for key, child in value.items():
         if SECRET_KEY_RE.search(str(key)):
-            raise ValueError(f"Campo secreto no permitido: {path}{key}")
+            raise ValueError(f"Secret field is not allowed: {path}{key}")
         if isinstance(child, str) and SECRET_VALUE_RE.search(child):
-            raise ValueError(f"Valor secreto no permitido: {path}{key}")
+            raise ValueError(f"Secret value is not allowed: {path}{key}")
         _assert_safe(child, f"{path}{key}.")
 
 
@@ -78,7 +78,7 @@ def mode_allows(mode: str, capability: str) -> bool:
 
 def requires_confirmation(mode: str, operation: dict[str, Any]) -> bool:
     if mode not in MODES:
-        raise ValueError("Modo Turbo inválido")
+        raise ValueError("Invalid Turbo mode")
     exceptions = list(operation.get("exceptions") or [])
     if operation.get("exception"):
         exceptions.append(operation["exception"])
@@ -99,32 +99,32 @@ def _audit(profile: str, event_type: str, *, outcome: str, now: int, operation: 
         metadata["reason"] = reason
     _assert_safe(metadata)
     if any(key not in SAFE_AUDIT_KEYS for key in metadata):
-        raise ValueError("Metadata de auditoría no permitida")
+        raise ValueError("Audit metadata is not allowed")
     event_id = f"audit-{profile}-{now}-{uuid.uuid4().hex[:12]}"
     return {"contract_version": "1", "event_id": event_id, "at": now, "profile": profile, "type": event_type, "actor": "turbo-policy", "outcome": outcome, "metadata": metadata}
 
 
 def _normalize_grant(profile: str, raw: dict[str, Any], now: int) -> dict[str, Any]:
     if not isinstance(raw, dict):
-        raise ValueError("Grant inválido")
+        raise ValueError("Invalid grant")
     _assert_safe(raw)
     if raw.get("profile") is not None and assert_profile(raw["profile"]) != profile:
-        raise ValueError("Grant pertenece a otro perfil")
+        raise ValueError("Grant belongs to another profile")
     service = str(raw.get("service") or "").strip()
     account = str(raw.get("account") or "").strip()
     raw_capabilities = raw.get("capabilities") or []
     if not isinstance(raw_capabilities, list):
-        raise ValueError("Capabilities inválidas")
+        raise ValueError("Invalid capabilities")
     capabilities = list(dict.fromkeys(str(item).strip() for item in raw_capabilities if str(item).strip()))
     if len(service) > 80 or len(account) > 160 or len(capabilities) > 32 or any(len(item) > 80 for item in capabilities):
-        raise ValueError("Grant fuera de límites")
+        raise ValueError("Grant exceeds its limits")
     status = str(raw.get("status") or "active")
     if not service or not account or (not capabilities and status != "revoked") or status not in {"active", "revoked", "pending"}:
-        raise ValueError("Grant incompleto o con estado inválido")
+        raise ValueError("Incomplete grant or invalid state")
     persistent = bool(raw.get("persistent"))
     grant_id = str(raw.get("grant_id") or f"grant-{profile}-{service}-{account}-{uuid.uuid4().hex[:12]}")
     if not grant_id or len(grant_id) > 160:
-        raise ValueError("Grant fuera de límites")
+        raise ValueError("Grant exceeds its limits")
     expires_at = raw.get("expires_at")
     if expires_at is not None:
         expires_at = int(expires_at)
@@ -140,13 +140,13 @@ class TurboStore:
         self.clock = clock
         self.root.mkdir(parents=True, exist_ok=True)
         if self.root.is_symlink():
-            raise ValueError("Store Turbo no puede ser un symlink")
+            raise ValueError("Turbo storage cannot be a symlink")
 
     def _path(self, profile: Any) -> tuple[str, Path]:
         profile = assert_profile(profile)
         path = self.root / f"{profile}.json"
         if path.exists() and path.is_symlink():
-            raise ValueError("Store Turbo no puede apuntar a otro perfil")
+            raise ValueError("Turbo storage cannot point to another profile")
         return profile, path
 
     def _default(self, profile: str, now: int) -> dict[str, Any]:
@@ -158,14 +158,14 @@ class TurboStore:
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            raise ValueError(f"Estado Turbo corrupto: {exc}") from exc
+            raise ValueError(f"Corrupt Turbo state: {exc}") from exc
         if not isinstance(raw, dict) or raw.get("profile") != profile or raw.get("mode") not in MODES:
-            raise ValueError("Estado Turbo inválido")
+            raise ValueError("Invalid Turbo state")
         now = self.clock()
         grants = [_normalize_grant(profile, grant, now) for grant in raw.get("grants", []) if grant.get("persistent") or grant.get("status") in {"pending", "revoked"}]
         audit = raw.get("audit", [])
         if not isinstance(audit, list):
-            raise ValueError("Auditoría Turbo inválida")
+            raise ValueError("Invalid Turbo audit log")
         _assert_safe(audit)
         return {"contract_version": "1", "profile": profile, "mode": raw["mode"], "grants": grants, "audit": _clone(audit)[-200:], "updated_at": int(raw.get("updated_at", now))}
 
@@ -204,7 +204,7 @@ class TurboStore:
     def set_mode(self, profile: Any, mode: str) -> dict[str, Any]:
         profile, path = self._path(profile)
         if mode not in MODES:
-            raise ValueError("Modo Turbo inválido")
+            raise ValueError("Invalid Turbo mode")
         with _LOCK:
             state = self._read_durable(profile, path)
             state["mode"] = mode
@@ -233,16 +233,16 @@ class TurboStore:
     def respond(self, profile: Any, grant_id: str, decision: str) -> dict[str, Any]:
         profile, path = self._path(profile)
         if decision not in {"once", "always", "cancel"}:
-            raise ValueError("Decisión de grant inválida")
+            raise ValueError("Invalid grant decision")
         with _LOCK:
             state = self._read_durable(profile, path)
             key = (str(self.root.resolve()), profile)
             rows = [*state["grants"], *_EPHEMERAL.get(key, [])]
             selected = next((grant for grant in rows if grant["grant_id"] == str(grant_id)), None)
             if selected is None:
-                raise ValueError("Grant pendiente no encontrado")
+                raise ValueError("Pending grant not found")
             if selected.get("status") == "revoked" and decision != "cancel":
-                raise ValueError("Grant revocado; se requiere una nueva solicitud")
+                raise ValueError("Grant revoked. A new request is required.")
             if decision == "cancel":
                 selected = {**selected, "status": "revoked", "capabilities": [], "revoked_at": self.clock()}
             else:
@@ -265,7 +265,7 @@ class TurboStore:
             rows = [*state["grants"], *_EPHEMERAL.get(key, [])]
             selected = next((grant for grant in rows if grant["grant_id"] == str(grant_id)), None)
             if selected is None:
-                raise ValueError("Grant no encontrado")
+                raise ValueError("Grant not found")
             revoked = {**selected, "status": "revoked", "capabilities": [], "revoked_at": self.clock(), "persistent": True, "scope": "profile"}
             state["grants"] = [grant for grant in state["grants"] if grant["grant_id"] != str(grant_id)] + [revoked]
             _EPHEMERAL[key] = [grant for grant in _EPHEMERAL.get(key, []) if grant["grant_id"] != str(grant_id)]

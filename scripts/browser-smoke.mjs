@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const dashboardDir = join(root, 'dashboard');
 const mime = {'.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.json':'application/json'};
-const fixture = `<!doctype html><html lang="es"><head><meta charset="utf-8">
+const fixture = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/dashboard-plugins/hermes-bots-console/style-v054.css">
 </head><body style="margin:0"><div id="root"></div>
@@ -103,7 +103,7 @@ const fixture = `<!doctype html><html lang="es"><head><meta charset="utf-8">
     registerSlot:()=>{}
   };
 </script>
-<script src="/dashboard-plugins/hermes-bots-console/index-v055.js"></script>
+<script src="/dashboard-plugins/hermes-bots-console/index-v056.js"></script>
 <script>
   if (!window.HermesFixturePage) throw Error('Dashboard plugin did not register');
   ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(window.HermesFixturePage));
@@ -123,7 +123,7 @@ const server = createServer(async (request,response) => {
     let source = vendors.get(path);
     if (!source && path.startsWith('/dashboard-plugins/hermes-bots-console/')) {
       const file = path.slice('/dashboard-plugins/hermes-bots-console/'.length);
-      if (/^[a-zA-Z0-9_.-]+\.(?:js|css|mjs|json)$/.test(file)) source = join(dashboardDir,file);
+      if (/^(?!.*\.\.)(?:novnc\/(?:[a-zA-Z0-9_-]+\/)*)?[a-zA-Z0-9_.-]+\.(?:js|css|mjs|json)$/.test(file)) source = join(dashboardDir,file);
     }
     if (!source) {response.writeHead(404);response.end();return;}
     const data = await readFile(source);
@@ -143,6 +143,12 @@ try {
   page.on('pageerror',error=>errors.push(String(error?.message||error)));
   await page.goto(`http://127.0.0.1:${port}/bots`,{waitUntil:'domcontentloaded'});
   await page.locator('.hb-roster-screen').waitFor({state:'visible',timeout:20000});
+  await page.getByRole('button', {name: 'Create bot', exact: true}).first().waitFor({state:'attached'});
+  const viewerExport = await page.evaluate(async () => {
+    const {default: RFB} = await import('/dashboard-plugins/hermes-bots-console/novnc/core/rfb.js');
+    return typeof RFB;
+  });
+  assert.equal(viewerExport, 'function');
   await page.getByText('Researcher',{exact:false}).first().waitFor({state:'visible'});
   await mkdir(join(root,'dist'),{recursive:true});
   await page.screenshot({path:join(root,'dist/browser-smoke-mobile.png'),fullPage:true});
@@ -160,13 +166,13 @@ try {
   const requests=await page.evaluate(()=>window.__groupFixture.requests
     .filter(call=>call.method==='groups.log').map(call=>call.params.since_seq));
   assert.deepEqual(requests.slice(0,2),[0,2]);
-  const composer=page.getByRole('textbox',{name:'Mensaje para el grupo'});
+  const composer=page.getByRole('textbox',{name:'Group message'});
   await composer.fill('Fixture accepted message');
-  await page.getByRole('button',{name:'Enviar al grupo'}).click();
+  await page.getByRole('button',{name:'Send to group'}).click();
   await page.locator('.hb-group-message p').filter({hasText:'Fixture accepted message'}).waitFor({state:'visible',timeout:20000});
   await page.evaluate(()=>{window.__groupFixture.failNextSend=true;});
   await composer.fill('Fixture unsent draft');
-  await page.getByRole('button',{name:'Enviar al grupo'}).click();
+  await page.getByRole('button',{name:'Send to group'}).click();
   await page.locator('.hb-error').filter({hasText:'simulated Gateway send failure'}).waitFor({state:'visible',timeout:20000});
   assert.equal(await composer.inputValue(),'Fixture unsent draft');
   await page.screenshot({path:join(root,'dist/browser-smoke-group-interactions.png'),fullPage:true});

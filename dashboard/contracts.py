@@ -40,7 +40,7 @@ def mode_allows(mode: str, capability: str) -> bool:
 
 def requires_confirmation(mode: str, *, capability: str = "", exception: str | None = None) -> bool:
     if mode not in TURBO_MODES:
-        raise ValueError("Modo Turbo inválido")
+        raise ValueError("Invalid Turbo mode")
     if exception and exception in TURBO_EXCEPTIONS:
         return True
     return capability in {"confirm", "write"} and not mode_allows(mode, capability)
@@ -53,7 +53,7 @@ def now_ms() -> int:
 def assert_profile(profile: Any) -> str:
     value = str(profile or "")
     if not PROFILE_RE.fullmatch(value):
-        raise ValueError("Perfil inválido")
+        raise ValueError("Invalid profile")
     return value
 
 
@@ -61,20 +61,20 @@ def _assert_no_secrets(value: Any, path: str = "") -> None:
     if isinstance(value, list):
         for index, item in enumerate(value):
             if isinstance(item, str) and SECRET_VALUE_RE.search(item):
-                raise ValueError(f"Valor secreto no permitido: {path}[{index}]")
+                raise ValueError(f"Secret value is not allowed: {path}[{index}]")
             _assert_no_secrets(item, f"{path}[{index}]")
         return
     if isinstance(value, str):
         if SECRET_VALUE_RE.search(value):
-            raise ValueError(f"Valor secreto no permitido: {path}")
+            raise ValueError(f"Secret value is not allowed: {path}")
         return
     if not isinstance(value, dict):
         return
     for key, child in value.items():
         if SECRET_KEY_RE.search(str(key)):
-            raise ValueError(f"Campo secreto no permitido: {path}{key}")
+            raise ValueError(f"Secret field is not allowed: {path}{key}")
         if isinstance(child, str) and SECRET_VALUE_RE.search(child):
-            raise ValueError(f"Valor secreto no permitido: {path}{key}")
+            raise ValueError(f"Secret value is not allowed: {path}{key}")
         _assert_no_secrets(child, f"{path}{key}.")
 
 
@@ -84,13 +84,13 @@ def _assert_no_inline(value: Any) -> None:
             _assert_no_inline(item)
     elif isinstance(value, str):
         if SECRET_VALUE_RE.search(value):
-            raise ValueError("Contenido secreto no permitido")
+            raise ValueError("Secret content is not allowed")
     elif isinstance(value, dict):
         for key, child in value.items():
             if re.fullmatch(r"(?:data[_-]?url|base64|audio[_-]?bytes|file[_-]?bytes|blob|file)", str(key), re.I):
-                raise ValueError(f"Contenido inline no permitido: {key}")
+                raise ValueError(f"Inline content is not allowed: {key}")
             if isinstance(child, str) and SECRET_VALUE_RE.search(child):
-                raise ValueError(f"Contenido secreto no permitido: {key}")
+                raise ValueError(f"Secret content is not allowed: {key}")
             _assert_no_inline(child)
 
 
@@ -98,7 +98,7 @@ def _storage_key(value: Any, profile: str, *, field: str = "storage_key") -> str
     key = str(value or "")
     match = STORAGE_KEY_RE.fullmatch(key)
     if not match or match.group(1) != profile:
-        raise ValueError(f"{field} sin contrato profile-scoped")
+        raise ValueError(f"{field} has no profile-scoped contract")
     return key
 
 
@@ -110,24 +110,24 @@ def create_profile_state(profile: Any, patch: dict[str, Any] | None = None, *, n
     profile = assert_profile(profile)
     patch = deepcopy(patch or {})
     if not isinstance(patch, dict):
-        raise ValueError("Estado de perfil inválido")
+        raise ValueError("Invalid profile state")
     _assert_no_secrets(patch)
     allowed = {"session": {"stored_id", "runtime_id"}, "turbo": {"mode", "grants"}, "ui": {"route", "draft"}}
     top_level = {"contract_version", "profile", "updated_at", "session", "turbo", "audit", "ui"}
     unknown = set(patch) - top_level
     if unknown:
-        raise ValueError(f"Campo de estado no permitido: {sorted(unknown)[0]}")
+        raise ValueError(f"State field is not allowed: {sorted(unknown)[0]}")
     for section, keys in allowed.items():
         value = patch.get(section)
         if value is None:
             continue
         if not isinstance(value, dict):
-            raise ValueError(f"Sección de estado inválida: {section}")
+            raise ValueError(f"Invalid state section: {section}")
         unknown = set(value) - keys
         if unknown:
-            raise ValueError(f"Campo de estado no permitido: {section}.{sorted(unknown)[0]}")
+            raise ValueError(f"State field is not allowed: {section}.{sorted(unknown)[0]}")
     if patch.get("profile") and assert_profile(patch["profile"]) != profile:
-        raise ValueError("El estado pertenece a otro perfil")
+        raise ValueError("State belongs to another profile")
     timestamp = now_ms() if now is None else int(now)
     state = {
         "contract_version": CONTRACT_VERSION,
@@ -148,23 +148,23 @@ def create_profile_state(profile: Any, patch: dict[str, Any] | None = None, *, n
     state["profile"] = profile
     state["updated_at"] = int(patch.get("updated_at", timestamp))
     if state["turbo"].get("mode") not in {"planning", "simulation", "autonomous"}:
-        raise ValueError("Modo Turbo inválido")
+        raise ValueError("Invalid Turbo mode")
     grants = []
     for raw in state["turbo"].get("grants", []):
         if not isinstance(raw, dict):
-            raise ValueError("Grant inválido")
+            raise ValueError("Invalid grant")
         service = str(raw.get("service") or "").strip()[:80]
         account = str(raw.get("account") or "").strip()[:160]
         capabilities = list(dict.fromkeys(str(item).strip() for item in (raw.get("capabilities") or []) if str(item).strip()))[:32]
         status = str(raw.get("status") or "active")
         if not service or not account or (not capabilities and status != "revoked") or status not in {"active", "revoked", "pending"}:
-            raise ValueError("Grant inválido")
+            raise ValueError("Invalid grant")
         persistent = bool(raw.get("persistent"))
         grants.append({"grant_id": str(raw.get("grant_id") or f"{profile}-{service}-{account}")[:160], "contract_version": CONTRACT_VERSION, "profile": profile, "service": service, "account": account, "capabilities": capabilities, "persistent": persistent, "scope": "profile" if persistent else "once", "owner": {"type": "profile", "profile": profile}, "status": status, "granted_at": int(raw.get("granted_at", timestamp)), "expires_at": raw.get("expires_at"), **({"revoked_at": raw["revoked_at"]} if raw.get("revoked_at") is not None else {})})
     state["turbo"]["grants"] = grants
     state["audit"] = [create_audit_event(**{**event, "profile": profile}) for event in state.get("audit", [])][-200:]
     if state["ui"].get("route") not in {"roster", "chat", "groups", "group"}:
-        raise ValueError("Ruta de UI inválida")
+        raise ValueError("Invalid UI route")
     _assert_no_secrets(state)
     return state
 
@@ -196,31 +196,31 @@ def _scoped(value: Any, field: str, profile: str) -> str:
     text = str(value or "").strip()
     marker = re.compile(rf"(?:^|[/\\:]){re.escape(profile)}(?:$|[/\\:])", re.I)
     if not text or PATH_TRAVERSAL_RE.search(text) or not marker.search(text):
-        raise ValueError(f"Recurso sin aislamiento por perfil: {field}")
+        raise ValueError(f"Resource is not isolated by profile: {field}")
     return text
 
 
 def validate_isolation_binding(binding: dict[str, Any], expected_profile: Any | None = None) -> dict[str, Any]:
     if not isinstance(binding, dict):
-        raise ValueError("Binding de aislamiento inválido")
+        raise ValueError("Invalid isolation binding")
     profile = assert_profile(expected_profile or binding.get("profile"))
     if assert_profile(binding.get("profile")) != profile:
-        raise ValueError("Binding de otro perfil")
+        raise ValueError("Binding belongs to another profile")
     if binding.get("desktop_name") != f"hermes:{profile}":
-        raise ValueError("desktop_name no coincide con el perfil")
+        raise ValueError("desktop_name does not match the profile")
     _scoped(binding.get("browser_profile"), "browser_profile", profile)
     _scoped(binding.get("gateway_socket"), "gateway_socket", profile)
     display = binding.get("display") or {}
     if not isinstance(display.get("number"), int) or display["number"] < 0:
-        raise ValueError("display inválido")
+        raise ValueError("Invalid display")
     _scoped(display.get("socket"), "display.socket", profile)
     lease = binding.get("lease") or {}
     if assert_profile(lease.get("profile")) != profile:
-        raise ValueError("lease sin aislamiento por perfil")
+        raise ValueError("Lease is not isolated by profile")
     if lease.get("holder") not in {"agent", "human", "none"} or lease.get("status") not in {"held", "released"}:
-        raise ValueError("lease inválido")
+        raise ValueError("Invalid lease")
     if not str(lease.get("viewer_id") or "").strip():
-        raise ValueError("viewer_id inválido")
+        raise ValueError("Invalid viewer_id")
     return {**deepcopy(binding), "contract_version": CONTRACT_VERSION, "profile": profile}
 
 
@@ -230,19 +230,19 @@ def create_authorization_ledger(profile: Any, *, now: int | None = None) -> dict
 
 def grant_authorization(ledger: dict[str, Any], grant: dict[str, Any], *, now: int | None = None) -> dict[str, Any]:
     if not isinstance(ledger, dict) or not isinstance(ledger.get("grants"), list):
-        raise ValueError("Ledger inválido")
+        raise ValueError("Invalid ledger")
     _assert_no_secrets(grant)
     profile = assert_profile(ledger.get("profile"))
     service = str(grant.get("service") or "").strip()[:80]
     account = str(grant.get("account") or "").strip()[:160]
     capabilities = list(dict.fromkeys(str(item).strip() for item in (grant.get("capabilities") or []) if str(item).strip()))[:32]
     if not service or not account or not capabilities or any(SECRET_VALUE_RE.search(item) for item in [service, account, *capabilities]):
-        raise ValueError("Grant incompleto o secreto")
+        raise ValueError("Grant is incomplete or contains a secret")
     grant_id = str(grant.get("grant_id") or f"{profile}-{service}-{account}")[:160]
     persistent = bool(grant.get("persistent"))
     status = str(grant.get("status") or "active")
     if status not in {"active", "revoked", "pending"}:
-        raise ValueError("Estado de grant inválido")
+        raise ValueError("Invalid grant state")
     timestamp = now_ms() if now is None else int(now)
     item = {
         "grant_id": grant_id, "contract_version": CONTRACT_VERSION, "profile": profile,
@@ -258,7 +258,7 @@ def grant_authorization(ledger: dict[str, Any], grant: dict[str, Any], *, now: i
 
 def revoke_authorization(ledger: dict[str, Any], grant_id: Any, *, now: int | None = None) -> dict[str, Any]:
     if not isinstance(ledger, dict) or not isinstance(ledger.get("grants"), list):
-        raise ValueError("Ledger inválido")
+        raise ValueError("Invalid ledger")
     timestamp = now_ms() if now is None else int(now)
     rows = [{**row, "status": "revoked", "capabilities": [], "revoked_at": timestamp} if row.get("grant_id") == str(grant_id) else row for row in ledger["grants"]]
     return {**deepcopy(ledger), "grants": rows, "updated_at": timestamp}
@@ -273,33 +273,33 @@ def is_authorization_active(ledger: dict[str, Any], grant_id: Any, capability: s
 def create_audit_event(*, event_id: Any, profile: Any, type: str, actor: str = "system", outcome: str = "ok", metadata: dict[str, Any] | None = None, account: Any = None, tool: Any = None, evidence: Any = None, expected_result: Any = None, result: Any = None, at: int | None = None) -> dict[str, Any]:
     profile = assert_profile(profile)
     if type not in AUDIT_TYPES:
-        raise ValueError(f"Evento de auditoría no permitido: {type}")
+        raise ValueError(f"Audit event is not allowed: {type}")
     operational = deepcopy(metadata or {})
     if not event_id or not isinstance(operational, dict):
-        raise ValueError("Evento de auditoría inválido")
+        raise ValueError("Invalid audit event")
     for key, value in {"account": account, "tool": tool, "evidence": evidence, "expected_result": expected_result, "result": result}.items():
         if value is not None:
             operational[key] = str(value)[:240]
     _assert_no_secrets(operational)
     if any(AUDIT_METADATA_RE.search(str(key)) for key in operational):
-        raise ValueError("Contenido no permitido en auditoría")
+        raise ValueError("Content is not allowed in the audit log")
     return {"contract_version": CONTRACT_VERSION, "event_id": str(event_id)[:160], "at": now_ms() if at is None else int(at), "profile": profile, "type": type, "actor": str(actor or "system")[:80], "outcome": str(outcome or "ok")[:80], "metadata": operational}
 
 
 def normalize_attachment_descriptor(value: dict[str, Any], profile: Any) -> dict[str, Any]:
     profile = assert_profile(profile)
     if value.get("profile") is not None and assert_profile(value["profile"]) != profile:
-        raise ValueError("Adjunto de otro perfil")
+        raise ValueError("Attachment belongs to another profile")
     _assert_no_inline(value)
     name = str(value.get("name") or "").strip()
     if not name or len(name) > 240 or "/" in name or "\\" in name or any(ord(char) < 32 for char in name):
-        raise ValueError("Nombre de adjunto inválido")
+        raise ValueError("Invalid attachment name")
     mime = str(value.get("type") or "application/octet-stream").lower().split(";", 1)[0]
     size = float(value.get("size", 0))
     if not size.is_integer() or size < 0 or size > 25 * 1024 * 1024:
-        raise ValueError("Adjunto demasiado grande")
+        raise ValueError("Attachment is too large")
     if not (mime.startswith(("image/", "audio/", "video/")) or mime in {"application/pdf", "application/msword", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/rtf", "text/plain", "text/markdown", "text/csv", "application/octet-stream"}):
-        raise ValueError("Tipo MIME de adjunto no permitido")
+        raise ValueError("Attachment MIME type is not allowed")
     storage_key = value.get("storage_key")
     if storage_key is not None:
         storage_key = _storage_key(storage_key, profile)
@@ -315,10 +315,10 @@ def normalize_voice_descriptor(value: dict[str, Any]) -> dict[str, Any]:
     profile = assert_profile(value.get("profile"))
     mime = str(value.get("mime_type") or "").lower().split(";", 1)[0]
     if mime not in SAFE_VOICE_MIME:
-        raise ValueError("MIME de voz no permitido")
+        raise ValueError("Voice MIME type is not allowed")
     duration = float(value.get("duration_ms", 0))
     if not duration.is_integer() or duration < 0 or duration > 60 * 60 * 1000:
-        raise ValueError("Duración de voz inválida")
+        raise ValueError("Invalid recording duration")
     voice_id = str(value.get("voice_id") or f"voice-{profile}-{now_ms()}")[:160]
     storage_key = _storage_key(value.get("storage_key") or f"hermes-bots-console://{profile}/{voice_id}", profile, field="Voz")
     return {"voice_id": voice_id, "profile": profile, "mime_type": mime, "duration_ms": int(duration), "source": value.get("source") if value.get("source") in {"microphone", "remote", "upload"} else "microphone", "transcript": str(value.get("transcript") or "")[:10000], "storage_key": storage_key, "status": "ready"}
@@ -354,13 +354,13 @@ def normalize_markdown_document(source: Any) -> dict[str, Any]:
 
 def normalize_multimodal_response(value: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(value, dict):
-        raise ValueError("Respuesta multimodal inválida")
+        raise ValueError("Invalid multimodal response")
     _assert_no_inline(value)
     profile = assert_profile(value.get("profile"))
     text = str(value.get("text") or "")[:200000]
     voice = value.get("voice")
     if voice and voice.get("profile") is not None and assert_profile(voice["profile"]) != profile:
-        raise ValueError("Voz de otro perfil")
+        raise ValueError("Voice recording belongs to another profile")
     if voice and voice.get("profile") is None:
         voice = {**voice, "profile": profile}
     return {
@@ -398,6 +398,6 @@ def create_dry_run_fixture(profile: Any = "researcher", *, now: int | None = Non
     timestamp = now_ms() if now is None else int(now)
     profile = assert_profile(profile)
     auth = grant_authorization(create_authorization_ledger(profile, now=timestamp), {"grant_id": f"grant-{profile}-dry-run", "service": "gmail", "account": "demo@example.com", "capabilities": ["read"], "persistent": True}, now=timestamp)
-    response = normalize_multimodal_response({"response_id": f"response-{profile}-dry-run", "profile": profile, "text": "# Dry run\n\n**Contrato listo**.", "created_at": timestamp, "attachments": [{"id": f"attachment-{profile}-1", "name": "resultado.md", "type": "text/markdown", "size": 64, "kind": "document", "source": "fixture", "storage_key": f"hermes-bots-console://{profile}/attachment-1"}], "voice": {"voice_id": f"voice-{profile}-1", "mime_type": "audio/webm", "duration_ms": 400, "source": "microphone", "transcript": "Contrato listo", "storage_key": f"hermes-bots-console://{profile}/voice-1"}})
+    response = normalize_multimodal_response({"response_id": f"response-{profile}-dry-run", "profile": profile, "text": "# Dry run\n\n**Contract ready**.", "created_at": timestamp, "attachments": [{"id": f"attachment-{profile}-1", "name": "result.md", "type": "text/markdown", "size": 64, "kind": "document", "source": "fixture", "storage_key": f"hermes-bots-console://{profile}/attachment-1"}], "voice": {"voice_id": f"voice-{profile}-1", "mime_type": "audio/webm", "duration_ms": 400, "source": "microphone", "transcript": "Contract ready", "storage_key": f"hermes-bots-console://{profile}/voice-1"}})
     rpc_responses = create_dry_run_rpc_responses(profile)
     return {"contract_version": CONTRACT_VERSION, "profile": profile, "state": create_profile_state(profile, {"session": {"stored_id": f"stored-{profile}", "runtime_id": f"runtime-{profile}"}}, now=timestamp), "isolation": create_isolation_binding(profile, {"browser_profile": f"/profiles/{profile}/bot-desktop/browser-profile", "desktop_name": f"hermes:{profile}", "display": {"number": 0, "socket": f"/run/hermes/{profile}/display.sock"}, "gateway_socket": f"/run/hermes/{profile}/gateway.sock", "lease": {"profile": profile, "holder": "agent", "viewer_id": f"viewer-{profile}", "status": "held"}}), "authorization": auth, "audit": [create_audit_event(event_id=f"audit-{profile}-dry-run", profile=profile, type="response.normalized", metadata={"response_id": response["response_id"]}, at=timestamp)], "screen": {"profile": profile, "status": rpc_responses["display.status"], "observe": rpc_responses["display.observe"], "rfb": {"protocol": "003.008", "width": 1440, "height": 900, "desktop_name": f"hermes:{profile}"}}, "group": {"room": rpc_responses["groups.state"]["room"], "capabilities": rpc_responses["groups.capabilities"], "events": rpc_responses["groups.log"]["events"], "thread_id": f"thread-{rpc_responses['groups.state']['room']['room_id']}"}, "rpc_responses": rpc_responses, "response": response}

@@ -58,27 +58,27 @@ function assertSafeObject(value, path = '') {
   }
   if (!value || typeof value !== 'object') return;
   for (const [key, child] of Object.entries(value)) {
-    if (SECRET_KEY_RE.test(key)) throw new Error(`Campo secreto no permitido: ${path}${key}`);
-    if (typeof child === 'string' && SECRET_VALUE_RE.test(child)) throw new Error(`Valor secreto no permitido: ${path}${key}`);
+    if (SECRET_KEY_RE.test(key)) throw new Error(`Secret field is not allowed: ${path}${key}`);
+    if (typeof child === 'string' && SECRET_VALUE_RE.test(child)) throw new Error(`Secret value is not allowed: ${path}${key}`);
     assertSafeObject(child, `${path}${key}.`);
   }
 }
 
 function text(value, limit = 500) {
   const result = String(value ?? '').trim();
-  if (SECRET_VALUE_RE.test(result)) throw new Error('Valor secreto no permitido');
+  if (SECRET_VALUE_RE.test(result)) throw new Error("Secret value is not allowed");
   return result.slice(0, limit);
 }
 
 function safeAccountId(value) {
   const account = text(value, 160);
-  if (!account || !ACCOUNT_ID_RE.test(account) || SECRET_VALUE_RE.test(account)) throw new Error('Identificador de cuenta inválido');
+  if (!account || !ACCOUNT_ID_RE.test(account) || SECRET_VALUE_RE.test(account)) throw new Error("Invalid account identifier");
   return account;
 }
 
 function profileCheck(profile) {
   const normalized = assertProfile(profile);
-  if (!PROFILE_RE.test(normalized)) throw new Error('Perfil inválido');
+  if (!PROFILE_RE.test(normalized)) throw new Error("Invalid profile");
   return normalized;
 }
 
@@ -86,13 +86,13 @@ function scopedPath(value, field, profile) {
   const path = text(value, 500);
   const escaped = profile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const marker = new RegExp(`(?:^|[\\/:])${escaped}(?:$|[\\/])`, 'i');
-  if (!path || /(?:^|[\\/])\.{1,2}(?:$|[\\/])/.test(path) || !marker.test(path)) throw new Error(`Recurso sin aislamiento por perfil: ${field}`);
+  if (!path || /(?:^|[\\/])\.{1,2}(?:$|[\\/])/.test(path) || !marker.test(path)) throw new Error(`Resource is not isolated by profile: ${field}`);
   return path;
 }
 
 function normalizedEnvironment(profile, displayNumber, input = {}) {
   const display = text(input.DISPLAY ?? input.display ?? `:${displayNumber}`, 80);
-  if (display !== `:${displayNumber}`) throw new Error('DISPLAY no coincide con el display del perfil');
+  if (display !== `:${displayNumber}`) throw new Error("DISPLAY does not match the profile display");
   const xauthority = scopedPath(input.XAUTHORITY ?? input.xauthority ?? `/profiles/${profile}/bot-desktop/Xauthority`, 'XAUTHORITY', profile);
   return { DISPLAY: display, XAUTHORITY: xauthority };
 }
@@ -130,26 +130,26 @@ export function createBrowserContext(profile, input = {}) {
 }
 
 export function validateBrowserContext(context, expectedProfile = context?.profile) {
-  if (!context || typeof context !== 'object') throw new Error('Contexto de navegador inválido');
+  if (!context || typeof context !== 'object') throw new Error("Invalid browser context");
   const profile = profileCheck(expectedProfile);
-  if (profileCheck(context.profile) !== profile) throw new Error('Contexto de otro perfil');
+  if (profileCheck(context.profile) !== profile) throw new Error("Browser context belongs to another profile");
   if (context.browser?.kind !== 'local' || context.browser?.visible !== true || context.browser?.headed !== true || context.browser?.headless !== false) {
-    throw new Error('El navegador debe ser local, headed y visible');
+    throw new Error("The browser must run locally with a visible window");
   }
   if (context.browser.browser_profile !== context.browser_profile && context.browser.browser_profile !== undefined) {
-    throw new Error('browser_profile inconsistente');
+    throw new Error("Inconsistent browser_profile");
   }
   const browserProfile = scopedPath(context.browser.browser_profile, 'browser_profile', profile);
   const desktopName = text(context.desktop?.name, 120);
-  if (desktopName !== `hermes:${profile}`) throw new Error('desktop_name no coincide con el perfil');
+  if (desktopName !== `hermes:${profile}`) throw new Error("desktop_name does not match the profile");
   const displayNumber = Number(context.display?.number);
-  if (!Number.isInteger(displayNumber) || displayNumber < 0) throw new Error('display inválido');
+  if (!Number.isInteger(displayNumber) || displayNumber < 0) throw new Error("Invalid display");
   const displaySocket = scopedPath(context.display?.socket, 'display.socket', profile);
   const gatewaySocket = scopedPath(context.gateway_socket, 'gateway_socket', profile);
   const env = normalizedEnvironment(profile, displayNumber, context.display?.env || {});
   const lease = context.lease || {};
   if (profileCheck(lease.profile) !== profile || !['agent', 'human', 'none'].includes(lease.holder) || !['held', 'released'].includes(lease.status) || !text(lease.viewer_id, 160)) {
-    throw new Error('lease sin aislamiento por perfil');
+    throw new Error("Lease is not isolated by profile");
   }
   return clone({ ...context, contract_version: CONTRACT_VERSION, browser_flow_version: BROWSER_FLOW_VERSION, profile,
     browser: { ...context.browser, browser_profile: browserProfile }, desktop: { name: desktopName },
@@ -157,7 +157,7 @@ export function validateBrowserContext(context, expectedProfile = context?.profi
 }
 
 function accountDescriptor(raw, service) {
-  if (!raw || typeof raw !== 'object') throw new Error('Cuenta detectada inválida');
+  if (!raw || typeof raw !== 'object') throw new Error("Invalid detected account");
   assertSafeObject(raw);
   const accountId = safeAccountId(raw.account_id ?? raw.id ?? raw.email ?? raw.account);
   const label = text(raw.display_name ?? raw.label ?? raw.email ?? accountId, 160) || accountId;
@@ -210,10 +210,10 @@ function detectionResult(context, snapshot, service, accounts, selected, reason 
 
 export function detectOpenAccounts(context, snapshot = {}, { service = 'web', preferredAccount = '' } = {}) {
   context = validateBrowserContext(context);
-  if (!snapshot || typeof snapshot !== 'object') throw new Error('Snapshot de navegador inválido');
+  if (!snapshot || typeof snapshot !== 'object') throw new Error("Invalid browser snapshot");
   assertSafeObject(snapshot);
   const cleanService = text(service, 80) || 'web';
-  if (snapshot.profile && profileCheck(snapshot.profile) !== context.profile) throw new Error('Snapshot de otro perfil');
+  if (snapshot.profile && profileCheck(snapshot.profile) !== context.profile) throw new Error("Snapshot belongs to another profile");
   const rawAccounts = Array.isArray(snapshot.accounts) ? snapshot.accounts : [];
   const accounts = [];
   for (const raw of rawAccounts) {
@@ -231,11 +231,11 @@ export function detectOpenAccounts(context, snapshot = {}, { service = 'web', pr
 }
 
 export function selectAccount(detection, accountId) {
-  if (!detection || typeof detection !== 'object' || !Array.isArray(detection.accounts)) throw new Error('Detección de cuenta inválida');
+  if (!detection || typeof detection !== 'object' || !Array.isArray(detection.accounts)) throw new Error("Invalid account detection");
   const profile = profileCheck(detection.profile);
   const selected = safeAccountId(accountId);
   const account = detection.accounts.find((item) => item.account_id === selected);
-  if (!account) throw new Error('La cuenta no está abierta en este browser-profile');
+  if (!account) throw new Error("The account is not open in this browser profile");
   const next = clone(detection);
   next.profile = profile;
   next.selected_account = clone(account);
@@ -254,7 +254,7 @@ export function createAccountPreference(profile, service, accountId) {
 }
 
 export function verifyAccountReadback(detection, snapshot = {}) {
-  if (!detection?.selected_account) throw new Error('No hay una cuenta seleccionada');
+  if (!detection?.selected_account) throw new Error("No account selected");
   const contextProfile = profileCheck(detection.profile);
   const context = detection.context ? validateBrowserContext(detection.context, contextProfile) : createBrowserContext(contextProfile, { browser_profile: detection.browser_profile });
   const observed = detectOpenAccounts(context, { ...snapshot, profile: contextProfile }, { service: detection.service, preferredAccount: detection.selected_account.account_id });
@@ -272,7 +272,7 @@ export function classifyRisk({ action = '', risk_flags = [], risk = '' } = {}) {
 }
 
 export function evaluateBrowserAuthorization({ mode, capability = 'read', ledger, grantId = '', risk = {}, service = '', account = '' } = {}) {
-  if (!BROWSER_MODES.includes(mode)) throw new Error('Modo Turbo inválido');
+  if (!BROWSER_MODES.includes(mode)) throw new Error("Invalid Turbo mode");
   const allowed = {
     planning: new Set(['read', 'plan', 'explain']),
     simulation: new Set(['read', 'plan', 'explain', 'prepare']),
@@ -296,7 +296,7 @@ function cleanEvidence(values) {
   const evidence = Array.isArray(values) ? values : [];
   return evidence.map((item) => {
     if (typeof item === 'string') return { kind: text(item, 120), status: 'expected' };
-    if (!item || typeof item !== 'object') throw new Error('Evidencia inválida');
+    if (!item || typeof item !== 'object') throw new Error("Invalid evidence");
     assertSafeObject(item);
     return { kind: text(item.kind || item.type || 'readback', 120), status: text(item.status || 'expected', 80), reference: text(item.reference || '', 180) || undefined };
   }).slice(0, 32);
@@ -320,21 +320,21 @@ export function createBrowserOperation({
 } = {}) {
   profile = profileCheck(profile);
   context = validateBrowserContext(context, profile);
-  if (!SAFE_BROWSER_TOOLS.includes(tool)) throw new Error('Herramienta de navegador no permitida');
-  if (!detection || profileCheck(detection.profile) !== profile) throw new Error('Detección sin aislamiento por perfil');
+  if (!SAFE_BROWSER_TOOLS.includes(tool)) throw new Error("Browser tool is not allowed");
+  if (!detection || profileCheck(detection.profile) !== profile) throw new Error("Account detection is not isolated by profile");
   const verifiedStages = ['browser_open', 'provider_consent', 'hermes_enabled', 'account_active'];
-  if (detection.status !== 'ready' || detection.account_state !== 'active' || verifiedStages.some((stage) => detection.stages?.[stage] !== 'verified')) throw new Error('La cuenta no tiene verificación completa');
-  if (grantLedger && profileCheck(grantLedger.profile) !== profile) throw new Error('Ledger de autorización de otro perfil');
+  if (detection.status !== 'ready' || detection.account_state !== 'active' || verifiedStages.some((stage) => detection.stages?.[stage] !== 'verified')) throw new Error("Account verification is incomplete");
+  if (grantLedger && profileCheck(grantLedger.profile) !== profile) throw new Error("Authorization ledger belongs to another profile");
   const selected = detection.selected_account?.account_id || detection.preferred_account || '';
   const accountId = safeAccountId(account || selected);
-  if (selected && accountId !== selected) throw new Error('La operación usa una cuenta distinta de la seleccionada');
-  if (!detection.accounts.some((item) => item.account_id === accountId)) throw new Error('La cuenta no pertenece al browser-profile');
+  if (selected && accountId !== selected) throw new Error("The operation uses a different account from the one selected");
+  if (!detection.accounts.some((item) => item.account_id === accountId)) throw new Error("The account does not belong to this browser profile");
   const cleanAction = text(action, 240);
   const risk = classifyRisk({ action: cleanAction, risk_flags });
   const authorization = evaluateBrowserAuthorization({ mode, capability, ledger: grantLedger, grantId, risk, service: detection.service, account: accountId });
   const normalizedSteps = cleanSteps(steps);
   const normalizedEvidence = cleanEvidence(evidence);
-  const expected = text(expected_result || 'El resultado esperado queda registrado sin ejecutar una acción externa.', 500);
+  const expected = text(expected_result || "The expected result is recorded without performing an external action.", 500);
   const operation = {
     contract_version: CONTRACT_VERSION,
     browser_flow_version: BROWSER_FLOW_VERSION,
@@ -370,14 +370,14 @@ export function createBrowserOperation({
 
 export function executeBrowserOperation(operation, adapter) {
   if (!operation || operation.stop !== false || operation.execute !== true || operation.mode !== 'autonomous') {
-    throw new Error('La operación está bloqueada y no puede ejecutarse');
+    throw new Error("The operation is blocked and cannot run");
   }
-  if (!adapter || typeof adapter.execute !== 'function') throw new Error('Adaptador de navegador no disponible');
-  if (profileCheck(adapter.profile) !== profileCheck(operation.profile)) throw new Error('Adaptador de otro perfil');
-  if (text(adapter.browser_profile, 500) !== text(operation.browser_profile, 500)) throw new Error('Adaptador de otro browser-profile');
+  if (!adapter || typeof adapter.execute !== 'function') throw new Error("Browser adapter unavailable");
+  if (profileCheck(adapter.profile) !== profileCheck(operation.profile)) throw new Error("Adapter belongs to another profile");
+  if (text(adapter.browser_profile, 500) !== text(operation.browser_profile, 500)) throw new Error("Adapter belongs to another browser profile");
   const result = adapter.execute(clone(operation));
-  if (!result || typeof result !== 'object' || !Array.isArray(result.evidence)) throw new Error('La ejecución no devolvió evidencia de lectura');
-  return { ...clone(operation), status: 'executed', execute: false, stop: false, evidence: result.evidence, result: text(result.result || 'Ejecución confirmada por el adaptador.', 500) };
+  if (!result || typeof result !== 'object' || !Array.isArray(result.evidence)) throw new Error("Execution returned no readback evidence");
+  return { ...clone(operation), status: 'executed', execute: false, stop: false, evidence: result.evidence, result: text(result.result || "The adapter confirmed execution.", 500) };
 }
 
 export function createDryRunBrowserFixture(profile = 'researcher', { now = Date.now() } = {}) {
@@ -406,10 +406,10 @@ export function createDryRunBrowserFixture(profile = 'researcher', { now = Date.
   const detection = selectAccount(ambiguous, 'demo@example.com');
   let ledger = createAuthorizationLedger(profile, { clock: () => now });
   ledger = grantAuthorization(ledger, { grant_id: `grant-${profile}-example`, service: 'example.com', account: 'demo@example.com', capabilities: ['read', 'prepare', 'write'], persistent: true }, { clock: () => now });
-  const planning = createBrowserOperation({ profile, context, detection, mode: 'planning', capability: 'plan', grantLedger: ledger, grantId: `grant-${profile}-example`, tool: 'local-browser', action: 'read example.com', steps: ['Abrir example.com en el Bot Desktop propio', 'Leer el título visible', 'Registrar evidencia de lectura'], evidence: ['browser.status.readback', 'page.title.readback'], expected_result: 'Se prepara un plan sin escribir fuera de Hermes.' });
-  const simulation = createBrowserOperation({ profile, context, detection, mode: 'simulation', capability: 'prepare', grantLedger: ledger, grantId: `grant-${profile}-example`, tool: 'local-browser', action: 'preparar formulario de ejemplo', steps: ['Navegar al formulario mock', 'Rellenar datos ficticios', 'No pulsar confirmar'], evidence: ['form.visible.readback'], expected_result: 'El formulario queda preparado en memoria sin envío.' });
-  const autonomous = createBrowserOperation({ profile, context, detection, mode: 'autonomous', capability: 'write', grantLedger: ledger, grantId: `grant-${profile}-example`, tool: 'local-browser', action: 'ejecutar una acción mock reversible', steps: ['Comprobar grant activo', 'Ejecutar mock local', 'Leer respuesta'], evidence: ['grant.active.readback'], expected_result: 'El mock confirma la operación sin contactar un proveedor real.' });
-  const blocked = createBrowserOperation({ profile, context, detection, mode: 'autonomous', capability: 'write', grantLedger: ledger, grantId: `grant-${profile}-example`, tool: 'local-browser', action: 'pagar con tarjeta', steps: ['Detener antes del checkout'], evidence: ['risk-gate.readback'], expected_result: 'Se solicita confirmación explícita y no se paga.', risk_flags: ['payment'] });
+  const planning = createBrowserOperation({ profile, context, detection, mode: 'planning', capability: 'plan', grantLedger: ledger, grantId: `grant-${profile}-example`, tool: 'local-browser', action: 'read example.com', steps: ["Open example.com on this profile's Bot Desktop", "Read the visible title", "Record the readback"], evidence: ['browser.status.readback', 'page.title.readback'], expected_result: "Prepare a plan without writing outside Hermes." });
+  const simulation = createBrowserOperation({ profile, context, detection, mode: 'simulation', capability: 'prepare', grantLedger: ledger, grantId: `grant-${profile}-example`, tool: 'local-browser', action: "prepare a sample form", steps: ["Navigate to the mock form", "Fill in sample data", "Leave the form unsubmitted"], evidence: ['form.visible.readback'], expected_result: "The form is prepared in memory without submitting it." });
+  const autonomous = createBrowserOperation({ profile, context, detection, mode: 'autonomous', capability: 'write', grantLedger: ledger, grantId: `grant-${profile}-example`, tool: 'local-browser', action: "run a reversible mock action", steps: ["Check the active grant", "Run the local mock", "Read the response"], evidence: ['grant.active.readback'], expected_result: "The mock confirms the operation without contacting a real provider." });
+  const blocked = createBrowserOperation({ profile, context, detection, mode: 'autonomous', capability: 'write', grantLedger: ledger, grantId: `grant-${profile}-example`, tool: 'local-browser', action: "pay by card", steps: ["Stop before checkout"], evidence: ['risk-gate.readback'], expected_result: "The demo requests confirmation and does not make a payment.", risk_flags: ['payment'] });
   return { contract_version: CONTRACT_VERSION, browser_flow_version: BROWSER_FLOW_VERSION, profile, context, snapshot, ambiguous, detection, ledger, planning, simulation, autonomous, blocked };
 }
 
@@ -417,7 +417,7 @@ export function createBrowserFlow(profile, { context, ledger, preferredAccounts 
   profile = profileCheck(profile);
   const safeContext = validateBrowserContext(context || createBrowserContext(profile), profile);
   const initialLedger = ledger || createAuthorizationLedger(profile);
-  if (profileCheck(initialLedger.profile) !== profile) throw new Error('Ledger de otro perfil');
+  if (profileCheck(initialLedger.profile) !== profile) throw new Error("Ledger belongs to another profile");
   let currentLedger = clone(initialLedger);
   return {
     profile,

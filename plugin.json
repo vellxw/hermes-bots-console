@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "hermes-bots-console",
   "version": "0.5.0-rc.1",
-  "description": "Hermes Dashboard plugin for bot roster, chat, native groups and profile-scoped Turbo policy.",
+  "description": "Hermes Dashboard plugin for bot roster, chat, native groups and profile-scoped advisory Turbo preferences.",
   "author": {
     "name": "Hermes Bot Command contributors"
   },

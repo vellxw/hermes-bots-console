@@ -10,7 +10,7 @@ const forbidden = [/\/home\/[A-Za-z0-9._-]+(?:\/|$)/, /\/run\/user\/\d+(?:\/|$)/
 const secretAssignment = /(?:api[_-]?key|password|passwd|secret|token|connection[_-]?string)\s*[:=]\s*['"](?!\[REDACTED\]|FAKE_|CHANGE_ME|YOUR_|<)[^'"]{8,}['"]/i;
 // Git reports tracked paths with forward slashes even on Windows.
 // Never scan this verifier for the command patterns it deliberately detects.
-const ignored = new Set(['scripts/verify.mjs', 'dashboard/novnc/rfb.bundle.js']);
+const ignored = new Set(['scripts/verify.mjs']);
 
 function trackedFiles() {
   const output = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { cwd: project, encoding: 'utf8' });
@@ -18,6 +18,12 @@ function trackedFiles() {
 }
 
 const manifest = JSON.parse(await readFile(join(project, 'dashboard', 'manifest.json'), 'utf8'));
+const activeAssets = new Set([manifest.entry, manifest.css]);
+for (const name of await readdir(join(project, 'dashboard'))) {
+  if (/^(?:index-v\d+\.js|style-v\d+\.css)$/.test(name) && !activeAssets.has(name)) {
+    throw new Error(`Unused versioned dashboard asset: ${name}`);
+  }
+}
 const entryPath = join(project, 'dashboard', manifest.entry);
 const entryBytes = await readFile(entryPath);
 const actualSri = `sha384-${createHash('sha384').update(entryBytes).digest('base64')}`;

@@ -28,7 +28,7 @@ test('starts the Bot Screen lifecycle lazily and retries fresh RFB tickets', asy
   assert.match(source, /setBusy\(true\); setError\(""\); setScreenState\("connecting"\); setConnection\("connecting"\)/);
   assert.match(source, /screenStateLabel/);
   assert.match(source, /screenRequest/);
-  assert.match(source, /Gateway tardó demasiado/);
+  assert.match(source, /Gateway response timed out/);
   assert.match(source, /display\.start/);
   assert.match(source, /for \(let attempt = 0; attempt < 4; attempt\+\+\)/);
   assert.match(source, /socket\.onerror/);
@@ -39,7 +39,7 @@ test('starts the Bot Screen lifecycle lazily and retries fresh RFB tickets', asy
 test('does not abandon display startup before the backend launcher deadline', async () => {
   const source = await indexSource;
   assert.match(source, /request\("display\.start", \{ profile: bot\.name \}, 30000\)/);
-  assert.match(source, /importWithTimeout\(\(\) => import\(`\$\{ASSET\}\/novnc\/rfb\.bundle\.js`\), 15000, controller\.signal\)/);
+  assert.match(source, /importWithTimeout\(\(\) => import\(`\$\{ASSET\}\/novnc\/core\/rfb\.js`\), 15000, controller\.signal\)/);
   assert.match(source, /try \{ rpc\.close\(\); \} catch/);
 });
 
@@ -63,7 +63,7 @@ test('mobile screen uses a full-frame touch viewer with zoom, pan and clipboard 
   assert.match(source, /ShiftLeft/);
   assert.match(source, /keyboardRef\.current\.tabIndex = 0/);
   assert.match(source, /recordRemoteVoice/);
-  assert.match(source, /Grabar audio remoto/);
+  assert.match(source, /Record remote audio/);
   assert.match(source, /audio\/transcribe/);
   assert.match(source, /h\("div", \{ className: "hb-screen-overlay mobile-screen" \}, h\(ScreenPanel, \{ key: screenBot\.name, bot: screenBot/);
   assert.match(source, /requestFullscreen/);
@@ -100,7 +100,7 @@ test('noVNC exposes a hard cursor-hide mode for the tap-only mobile viewer', asy
 
 test('mobile groups use the native Hermes room driver for live bot coordination', async () => {
   const source = await indexSource;
-  const css = await readFile(new URL('../dashboard/style-v040.css', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../dashboard/style-v054.css', import.meta.url), 'utf8');
   assert.match(source, /function GroupRoomView/);
   assert.match(source, /groups\.capabilities/);
   assert.match(source, /groups\.create/);
@@ -227,10 +227,10 @@ test('shows Continue for a stale persisted failure and resumes with a safe promp
   const chat = new ChatSession({ rpc, fetchJSON, profile: 'default' });
   await chat.open('durable');
   assert.equal(chat.state.recoverable, true);
-  assert.equal(chat.state.status, 'El trabajo se detuvo…');
+  assert.equal(chat.state.status, "Work stopped…");
   assert.equal(await chat.continueRun(), true);
   const recovery = calls.find(call => call.method === 'prompt.submit');
-  assert.match(recovery.params.text, /Continuá desde el último punto seguro/);
+  assert.match(recovery.params.text, /Resume from the last safe point/);
   chat.close();
 });
 
@@ -249,12 +249,12 @@ test('accepts a follow-up while busy and sends it through the Gateway queue', as
   };
   const chat = new ChatSession({ rpc, profile: 'architect' });
   await chat.open();
-  chat.publish({ busy: true, status: 'Trabajando…' });
+  chat.publish({ busy: true, status: "Working…" });
   assert.equal(await chat.submit('Haz también un resumen'), true);
   assert.equal(calls.filter(call => call.method === 'prompt.submit').length, 1);
   assert.equal(calls.at(-1).params.text, 'Haz también un resumen');
   assert.equal(calls.at(-1).params.queued, true);
-  assert.equal(chat.state.status, 'En la siguiente tarea…');
+  assert.equal(chat.state.status, "Queued for the next task…");
   assert.deepEqual(chat.state.messages.map(message => message.text), ['Haz también un resumen']);
   chat.close();
 });
@@ -282,7 +282,7 @@ test('stages multimodal bytes through the declared Gateway attachment RPCs', asy
     },
   });
   await chat.open();
-  await chat.submit('Analizá esta captura', [{ id: 'a1', name: 'screen.png', type: 'image/png', size: 42, kind: 'image' }], {
+  await chat.submit("Analizá esta capture", [{ id: 'a1', name: 'screen.png', type: 'image/png', size: 42, kind: 'image' }], {
     files: [{ id: 'a1', file: new Blob(['fixture-bytes'], { type: 'image/png' }) }],
   });
   const prompt = calls.find(call => call.method === 'prompt.submit');
@@ -314,7 +314,7 @@ test('steer mode injects a follow-up without interrupting the active turn', asyn
   assert.equal(calls.at(-1).method, 'session.steer');
   assert.equal(calls.at(-1).params.text, 'Cambiá el foco a soporte');
   assert.equal(Object.hasOwn(calls.at(-1).params, 'queued'), false);
-  assert.equal(chat.state.status, 'Ajustando el trabajo…');
+  assert.equal(chat.state.status, "Adjusting the current task…");
   chat.close();
 });
 
@@ -338,7 +338,7 @@ test('falls back to the queued next turn when a live focus change is rejected', 
   assert.deepEqual(calls.slice(-2).map(call => call.method), ['session.steer', 'prompt.submit']);
   assert.equal(calls.at(-1).params.queued, true);
   assert.deepEqual(chat.state.messages.map(message => message.text), ['Seguí con el trabajo pero agregá soporte']);
-  assert.equal(chat.state.status, 'En la siguiente tarea…');
+  assert.equal(chat.state.status, "Queued for the next task…");
   chat.close();
 });
 
@@ -363,7 +363,7 @@ test('hydrates a pending connection operation after resuming a stored session', 
 test('renders deterministic animated bot characters in roster and chat surfaces', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../dashboard/index.js', import.meta.url), 'utf8');
-  const css = await readFile(new URL('../dashboard/style-v021.css', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../dashboard/style-v054.css', import.meta.url), 'utf8');
   assert.match(source, /function BotCharacter\(/);
   assert.match(css, /hb-character-work/);
   assert.match(css, /hb-character-breathe/);
@@ -388,7 +388,7 @@ test('system router steers an explicit correction without exposing a queue toggl
   assert.equal(calls.at(-1).method, 'session.steer');
   assert.equal(calls.at(-1).params.text, 'No, corregí el objetivo y seguí con esta prioridad');
   assert.equal(chat.state.orderDecision.action, 'steer_active');
-  assert.equal(chat.state.status, 'Ajustando el trabajo…');
+  assert.equal(chat.state.status, "Adjusting the current task…");
   chat.close();
 });
 
@@ -409,7 +409,7 @@ test('system router queues an independent task automatically', async () => {
   assert.equal(calls.at(-1).method, 'prompt.submit');
   assert.equal(calls.at(-1).params.queued, true);
   assert.equal(chat.state.orderDecision.action, 'queue_next');
-  assert.equal(chat.state.status, 'En la siguiente tarea…');
+  assert.equal(chat.state.status, "Queued for the next task…");
   chat.close();
 });
 
@@ -445,7 +445,7 @@ test('continue resumes a recoverable session without duplicating the last operat
   await chat.open('durable'); chat.publish({ connected: false, recoverable: true, error: 'hidden failure' });
   assert.equal(await chat.continueRun(), true);
   assert.equal(calls.filter(call => call.method === 'prompt.submit').length, 0);
-  assert.equal(chat.state.status, 'Reanudando…');
+  assert.equal(chat.state.status, "Resuming…");
   assert.equal(chat.state.error, '');
   chat.close();
 });
@@ -454,7 +454,7 @@ test('source exposes recovery UI and no manual busy-order selector', async () =>
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../dashboard/index.js', import.meta.url), 'utf8');
   const css = await readFile(new URL('../dashboard/style.css', import.meta.url), 'utf8');
-  assert.match(source, /Continuar/);
+  assert.match(source, /Continue/);
   assert.doesNotMatch(source, /Poner en cola/);
   assert.doesNotMatch(source, /toggleBusyMode/);
   assert.match(source, /manifest\.json/);
@@ -468,7 +468,7 @@ test('source exposes recovery UI and no manual busy-order selector', async () =>
   assert.match(source, /setScreenState\("error"\)/);
   assert.match(source, /screenResourceGate/);
   assert.match(source, /data-contextual-monitor/);
-  assert.match(source, /Esperando respuesta del monitor/);
+  assert.match(source, /Waiting for the monitor/);
   assert.match(source, /connection !== "live" \? h\("div", \{ className: "hb-screen-placeholder" \}/);
   assert.match(css, /\.hb-screen-placeholder \{ position:absolute;/);
   assert.match(css, /pointer-events:none/);
@@ -481,31 +481,31 @@ test('keeps Gateway notifications inside the authenticated UI with generic brows
   assert.match(source, /event\.type === "notification\.show"/);
   assert.match(source, /event\.type === "notification\.clear"/);
   assert.match(source, /NoticeCard/);
-  assert.match(source, /new Notification\("Nuevo aviso de Hermes", \{ body: "Hay un aviso disponible en la conversación\./);
-  assert.match(source, /payload\.text \|\| payload\.message \|\| "Aviso del Gateway"/);
+  assert.match(source, /new Notification\("New Hermes notice", \{ body: "A notice is available in the conversation\./);
+  assert.match(source, /payload\.text \|\| payload\.message \|\| "Gateway notice"/);
 });
 
 test('cache-busted release contains the automatic router and continue flow', async () => {
   const { readFile } = await import('node:fs/promises');
-  const source = await readFile(new URL('../dashboard/index-v043.js', import.meta.url), 'utf8');
-  const core = await readFile(new URL('../dashboard/chat-core-v023.mjs', import.meta.url), 'utf8');
-  const css = await readFile(new URL('../dashboard/style-v041.css', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../dashboard/index-v056.js', import.meta.url), 'utf8');
+  const core = await readFile(new URL('../dashboard/chat-core-v024.mjs', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../dashboard/style-v054.css', import.meta.url), 'utf8');
   const manifest = JSON.parse(await readFile(new URL('../dashboard/manifest.json', import.meta.url), 'utf8'));
-  assert.ok(source.includes('chat-core-v023.mjs'));
+  assert.ok(source.includes('chat-core-v024.mjs'));
   assert.ok(source.includes('/route'));
   assert.match(core, /continueRun/);
   assert.match(css, /hb-continue-button/);
   assert.equal(manifest.version, '0.5.0-rc.1');
-  assert.equal(manifest.entry, 'index-v055.js');
+  assert.equal(manifest.entry, 'index-v056.js');
   assert.equal(manifest.css, 'style-v054.css');
 });
 
 test('turbo policy keeps formal modes profile-scoped and blocks external writes in planning and simulation', async () => {
   const core = await import(pathToFileURL(fileURLToPath(new URL('../dashboard/interaction-core.mjs', import.meta.url))).href);
   assert.deepEqual(core.TURBO_MODES, ['planning', 'simulation', 'autonomous']);
-  assert.equal(core.modeLabel('planning'), 'Planificación Turbo');
-  assert.equal(core.modeLabel('simulation'), 'Simulación Turbo');
-  assert.equal(core.modeLabel('autonomous'), 'Turbo Autónomo');
+  assert.equal(core.modeLabel('planning'), "Turbo planning");
+  assert.equal(core.modeLabel('simulation'), "Turbo simulation");
+  assert.equal(core.modeLabel('autonomous'), "Turbo autonomous");
   assert.equal(core.modeAllows('planning', 'read'), true);
   assert.equal(core.modeAllows('planning', 'write'), false);
   assert.equal(core.modeAllows('simulation', 'prepare'), true);
@@ -515,7 +515,7 @@ test('turbo policy keeps formal modes profile-scoped and blocks external writes 
   assert.equal(state.profile, 'researcher');
   assert.equal(state.mode, 'planning');
   assert.equal(core.setTurboMode(state, 'simulation').mode, 'simulation');
-  assert.throws(() => core.setTurboMode(state, 'unknown'), /Modo Turbo inválido/);
+  assert.throws(() => core.setTurboMode(state, 'unknown'), /Invalid Turbo mode/);
 });
 
 test('grant ledger supports once, persistent bot scope and revocation without secrets', async () => {
@@ -534,13 +534,13 @@ test('grant ledger supports once, persistent bot scope and revocation without se
 
 test('attachment pipeline validates MIME, size and safe message payloads', async () => {
   const core = await import(pathToFileURL(fileURLToPath(new URL('../dashboard/interaction-core.mjs', import.meta.url))).href);
-  const image = core.normalizeAttachment({ name: 'captura.PNG', type: 'image/png', size: 1200, source: 'paste' });
+  const image = core.normalizeAttachment({ name: "capture.PNG", type: 'image/png', size: 1200, source: 'paste' });
   assert.equal(image.kind, 'image');
   assert.equal(image.source, 'paste');
-  assert.equal(core.attachmentPayload([image])[0].name, 'captura.PNG');
-  assert.throws(() => core.normalizeAttachment({ name: '../../secret.env', type: 'text/plain', size: 4 }), /nombre de archivo/);
-  assert.throws(() => core.normalizeAttachment({ name: 'x.bin', type: 'application/octet-stream', size: core.MAX_ATTACHMENT_BYTES + 1 }), /demasiado grande/);
-  assert.throws(() => core.normalizeAttachment({ name: 'photo.jpg', type: 'text/plain', size: 10 }), /tipo MIME/);
+  assert.equal(core.attachmentPayload([image])[0].name, "capture.PNG");
+  assert.throws(() => core.normalizeAttachment({ name: '../../secret.env', type: 'text/plain', size: 4 }), /file name/);
+  assert.throws(() => core.normalizeAttachment({ name: 'x.bin', type: 'application/octet-stream', size: core.MAX_ATTACHMENT_BYTES + 1 }), /too large/);
+  assert.throws(() => core.normalizeAttachment({ name: 'photo.jpg', type: 'text/plain', size: 10 }), /MIME type/);
 });
 
 test('safe markdown parser exposes GFM blocks and never returns executable HTML', async () => {
@@ -557,11 +557,11 @@ test('safe markdown parser exposes GFM blocks and never returns executable HTML'
 
 test('source wires Turbo selector, persistent grants, attachments and clipboard shortcuts', async () => {
   const source = await readFile(new URL('../dashboard/index.js', import.meta.url), 'utf8');
-  const css = await readFile(new URL('../dashboard/style-v040.css', import.meta.url), 'utf8');
-  assert.match(source, /Turbo Aut[oó]nomo/);
-  assert.match(source, /Planificaci[oó]n Turbo/);
-  assert.match(source, /Permitir una vez/);
-  assert.match(source, /Habilitar siempre para este bot/);
+  const css = await readFile(new URL('../dashboard/style-v054.css', import.meta.url), 'utf8');
+  assert.match(source, /Turbo autonomous/);
+  assert.match(source, /Turbo planning/);
+  assert.match(source, /Allow once/);
+  assert.match(source, /Record a persistent grant for this bot/);
   assert.match(source, /grant ledger|grantLedger|grantLedger/i);
   assert.match(source, /type:\s*["']file["']/);
   assert.match(source, /onDrop/);

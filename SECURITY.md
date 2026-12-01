@@ -21,4 +21,4 @@ The project will acknowledge receipt, reproduce the report with a redacted fixtu
 - Keep the Hermes Dashboard behind its authentication and network controls.
 - Never expose RFB, VNC, websockify, RDP or SSH directly to the public internet.
 - Treat `account` labels as metadata, not credentials.
-- Turbo never auto-approves login, MFA/CAPTCHA, payment, irreversible, legal or security-changing actions.
+- Turbo modes and saved grants are advisory records. The running agent does not consult this plugin's authorization endpoint. Hermes manages approval prompts; this dashboard forwards prompts to the user.

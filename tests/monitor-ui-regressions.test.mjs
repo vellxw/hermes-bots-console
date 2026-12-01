@@ -6,7 +6,7 @@ const source = await readFile(new URL('../dashboard/index.js', import.meta.url),
 test('public roster derives current profile identity instead of a hard-coded owner', () => {
   assert.doesNotMatch(source, /Perfil de Franco/);
   assert.match(source, /const headerBot = bots\.find/);
-  assert.match(source, /aria-label": `Perfil \$\{headerLabel\}`/);
+  assert.match(source, /aria-label": `Profile \$\{headerLabel\}`/);
 });
 test('monitor abort and import timeouts clean listeners and timers', () => {
   assert.equal((source.match(/const clear = \(\) => \{ window\.clearTimeout\(timer\); signal\?\.removeEventListener\("abort", abort\); \};/g) || []).length, 2);

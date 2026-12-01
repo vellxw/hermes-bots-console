@@ -32,8 +32,8 @@ test('ChatView uses multipart voice adapter and surfaces accessible progress/err
   assert.match(source, /new FormData/);
   const voiceAdapter = source.slice(source.indexOf('async function transcribeAudioBlob'), source.indexOf('function blobAsDataUrl'));
   assert.doesNotMatch(voiceAdapter, /data_url:/);
-  assert.match(source, /Progreso de/);
-  assert.match(source, /Reproducir respuesta de voz/);
+  assert.match(source, /Progress for/);
+  assert.match(source, /Play voice response/);
 });
 
 test('generic file attachments use the Gateway data_url contract', () => {

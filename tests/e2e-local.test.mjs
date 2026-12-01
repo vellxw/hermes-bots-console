@@ -41,7 +41,7 @@ test('local E2E keeps profiles isolated across attachment, Markdown, account, pl
   const beta = createFlowContext('beta', betaBinding);
   assert.notEqual(alpha.browser_profile, beta.browser_profile);
   assert.notEqual(alpha.gateway_socket, beta.gateway_socket);
-  assert.throws(() => createFlowContext('alpha', betaBinding), /perfil|aislamiento/i);
+  assert.throws(() => createFlowContext('alpha', betaBinding), /profile|isolat/i);
 
   const attachment = normalizeAttachmentDescriptor({
     id: 'attachment-alpha-notes',
@@ -56,9 +56,9 @@ test('local E2E keeps profiles isolated across attachment, Markdown, account, pl
   assert.equal(attachment.profile, 'alpha');
   assert.equal(attachment.type, 'text/markdown');
   assert.equal(attachment.storage_key.includes('alpha'), true);
-  assert.throws(() => normalizeAttachmentDescriptor(attachment, 'beta'), /perfil|storage_key/i);
+  assert.throws(() => normalizeAttachmentDescriptor(attachment, 'beta'), /profile|storage_key/i);
 
-  const markdown = normalizeMarkdownDocument('# Resultado\n\n**Listo** para [example.com](https://example.com).\n\n- sin efectos externos');
+  const markdown = normalizeMarkdownDocument("# Resultado\n\n**Ready** para [example.com](https://example.com).\n\n- sin efectos externos");
   assert.equal(markdown.format, 'gfm-safe');
   assert.equal(markdown.blocks[0].type, 'heading');
   assert.equal(markdown.blocks.some((block) => block.type === 'list'), true);

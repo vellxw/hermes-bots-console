@@ -11,12 +11,13 @@
   "slots": [
     "chat:top"
   ],
-  "entry": "index-v055.js",
+  "entry": "index-v056.js",
   "css": "style-v054.css",
-  "interaction_core": "interaction-core-v001.mjs",
-  "contracts": "contracts-v001.mjs",
-  "browser_flow": "browser-flow-v001.mjs",
+  "interaction_core": "interaction-core-v002.mjs",
+  "contracts": "contracts-v002.mjs",
+  "browser_flow": "browser-flow-v002.mjs",
   "api": "plugin_api.py",
   "source": "user",
-  "integrity": "sha384-HplymwdpfE8Bqv7nInLV8yTL29TZIZDyt2qpUcjFK9wgQyWf7mY83Wl+o1VbRP7I"
+  "integrity": "sha384-Ga3pU39lunqTHId7kKjKBS1T4sHzspaFpBwwNsZtrxqAN4nAujy1fSxN6OBq8B2W",
+  "chat_core": "chat-core-v024.mjs"
 }
