@@ -34,7 +34,7 @@ test('initial sync uses numeric cursor zero and empty logs remain valid',async()
   assert.deepEqual(result,{events:[],cursor:0,has_more:false});
 });
 test('malformed cursors and non-progressing replay fail safely',async()=>{
-  const fail=async p=>assert.rejects(()=>readNativeGroupLog(async()=>p),/inválida|fuera de orden|no coincide|no avanza/);
+  const fail=async p=>assert.rejects(()=>readNativeGroupLog(async()=>p),/Invalid|out-of-order|does not match|stopped advancing/);
   await fail({events:[e(1)],cursor:10,latest_seq:10,has_more:true});
   await fail({events:[],cursor:0,latest_seq:10,has_more:true});
   await fail({events:[e(1),e(1)],cursor:1,latest_seq:10,has_more:true});

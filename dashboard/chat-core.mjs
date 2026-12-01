@@ -22,8 +22,8 @@ export function normalizeMessages(messages) {
 
 function activityLabel(payload, phase = 'working') {
   const name = String(payload?.name || payload?.tool_name || payload?.tool || '').toLowerCase();
-  const labels = name.includes('skill') ? 'revisando capacidades' : name.includes('terminal') ? 'trabajando en el sistema' : name.includes('web_') || name.includes('search') || name.includes('extract') ? 'consultando información' : name.includes('computer') || name.includes('browser') ? 'usando el navegador' : name.includes('connector') || name.includes('connect') ? 'preparando una conexión' : 'ejecutando una acción';
-  return phase === 'done' ? `Listo · ${labels}` : `Trabajando · ${labels}`;
+  const labels = name.includes('skill') ? "reviewing capabilities" : name.includes('terminal') ? "working on the system" : name.includes('web_') || name.includes('search') || name.includes('extract') ? "looking up information" : name.includes('computer') || name.includes('browser') ? "using the browser" : name.includes('connector') || name.includes('connect') ? "preparing a connection" : "running an action";
+  return phase === 'done' ? `Ready · ${labels}` : `Working · ${labels}`;
 }
 
 export function isRecoverableFailure(message) {
@@ -35,7 +35,7 @@ export function isRecoverableFailure(message) {
 
 export function conservativeOrder(text, { busy = true } = {}) {
   if (!busy) return { action: 'new_turn', source: 'local-policy', confidence: 1 };
-  const value = String(text || '').trim().toLocaleLowerCase('es');
+  const value = String(text || '').trim().toLocaleLowerCase("en");
   const activeCorrection = /\b(correg(?:í|i)|cambi(?:á|a)|cambia|ajust(?:á|a)|prioriz(?:á|a)|deten(?:é|e)|pará|cancel(?:á|a)|no hagas|te confund|en realidad|mejor hac|urgente|importante|esto no)\b/.test(value);
   return activeCorrection
     ? { action: 'steer_active', source: 'local-policy', confidence: 0.72 }
@@ -53,13 +53,13 @@ function normalizeOrderDecision(value, text, busy) {
 
 export class ChatSession {
   constructor({ rpc, profile, history, fetchJSON, routeMessage, attachAttachment, onChange = () => {} }) {
-    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(profile)) throw new Error('Perfil inválido');
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(profile)) throw new Error("Invalid profile");
     this.rpc = rpc; this.profile = profile; this.history = history; this.fetchJSON = fetchJSON; this.routeMessage = routeMessage; this.attachAttachment = attachAttachment; this.onChange = onChange;
     this.state = { messages: [], storedId: '', runtimeId: '', busy: false, connected: false, error: '', status: '', actions: [], info: {}, pendingConnection: null, openRequests: [], lastActivityAt: 0, recoverable: false, recoveryReason: '', stalled: false, orderDecision: null, inflight: null, autoContinue: null };
     this.seq = 0; this.active = null; this.closed = false; this.recoveryInFlight = false;
     this.unsub = rpc.on('event', event => this.event(event));
     this.unsubClose = rpc.on('close', () => {
-      if (!this.closed) this.publish({ connected: false, recoverable: this.state.busy || !!this.state.storedId, recoveryReason: 'connection', status: 'Conexión interrumpida…', lastActivityAt: Date.now() });
+      if (!this.closed) this.publish({ connected: false, recoverable: this.state.busy || !!this.state.storedId, recoveryReason: 'connection', status: "Connection interrupted…", lastActivityAt: Date.now() });
     });
   }
   publish(patch = {}) { this.state = { ...this.state, ...patch }; this.onChange(this.state); }
@@ -93,7 +93,7 @@ export class ChatSession {
     const persistedFailure = isRecoverableFailure(lastAssistant);
     const recoverable = Boolean(autoContinue || inflight?.recoverable || persistedFailure);
     this.publish({ runtimeId: result.session_id, storedId: result.stored_session_id || result.resumed || storedId,
-      messages, info: result.info || {}, connected: true, busy: !!result.running || !!autoContinue, error: persistedFailure ? lastAssistant.text : '', status: autoContinue ? 'Reanudando…' : result.running ? 'Trabajando…' : recoverable ? 'El trabajo se detuvo…' : '', pendingConnection: result.pending_connection || null, openRequests: Array.isArray(result.open_requests) ? result.open_requests : [], inflight, autoContinue, recoverable, recoveryReason: inflight?.error || persistedFailure ? 'turn' : '', stalled: false, lastActivityAt: Date.now() });
+      messages, info: result.info || {}, connected: true, busy: !!result.running || !!autoContinue, error: persistedFailure ? lastAssistant.text : '', status: autoContinue ? "Resuming…" : result.running ? "Working…" : recoverable ? "Work stopped…" : '', pendingConnection: result.pending_connection || null, openRequests: Array.isArray(result.open_requests) ? result.open_requests : [], inflight, autoContinue, recoverable, recoveryReason: inflight?.error || persistedFailure ? 'turn' : '', stalled: false, lastActivityAt: Date.now() });
     return result;
   }
   async decideOrder(text, busy = this.state.busy) {
@@ -143,7 +143,7 @@ export class ChatSession {
     const decision = await this.decideOrder(text, busy);
     const steer = busy && decision.action === 'steer_active';
     const messages = [...this.state.messages, { role: 'user', text, ...(safeAttachments.length ? { attachments: safeAttachments } : {}), queued: busy && !steer, routing: steer ? 'active' : busy ? 'next' : 'now' }];
-    this.publish({ messages, busy: true, error: '', recoverable: false, stalled: false, lastActivityAt: Date.now(), orderDecision: decision, status: steer ? 'Ajustando el trabajo…' : busy ? 'En la siguiente tarea…' : 'Pensando…' });
+    this.publish({ messages, busy: true, error: '', recoverable: false, stalled: false, lastActivityAt: Date.now(), orderDecision: decision, status: steer ? "Adjusting the current task…" : busy ? "Queued for the next task…" : "Thinking…" });
     try {
       const method = steer ? 'session.steer' : 'prompt.submit';
       const submitParams = { profile: this.profile, session_id: this.state.runtimeId, text: gatewayText };
@@ -152,22 +152,22 @@ export class ChatSession {
       if (steer && result?.status === 'rejected') {
         result = await this.rpc.request('prompt.submit', { profile: this.profile, session_id: this.state.runtimeId, text: gatewayText, queued: true });
         const nextMessages = this.state.messages.map((message, index) => index === this.state.messages.length - 1 ? { ...message, queued: true, routing: 'next' } : message);
-        this.publish({ messages: nextMessages, busy: true, orderDecision: { ...decision, action: 'queue_next', source: 'gateway-fallback' }, status: 'En la siguiente tarea…', lastActivityAt: Date.now() });
+        this.publish({ messages: nextMessages, busy: true, orderDecision: { ...decision, action: 'queue_next', source: 'gateway-fallback' }, status: "Queued for the next task…", lastActivityAt: Date.now() });
       } else if (!steer && result?.status === 'queued') {
-        this.publish({ busy: true, status: 'En la siguiente tarea…', lastActivityAt: Date.now() });
+        this.publish({ busy: true, status: "Queued for the next task…", lastActivityAt: Date.now() });
       } else if (steer) {
-        this.publish({ busy: true, status: 'Ajustando el trabajo…', lastActivityAt: Date.now() });
+        this.publish({ busy: true, status: "Adjusting the current task…", lastActivityAt: Date.now() });
       }
       return true;
     } catch (error) {
-      this.publish({ error: error.message, connected: false, busy: false, recoverable: true, recoveryReason: 'submit', status: 'El trabajo se detuvo…', lastActivityAt: Date.now() });
+      this.publish({ error: error.message, connected: false, busy: false, recoverable: true, recoveryReason: 'submit', status: "Work stopped…", lastActivityAt: Date.now() });
       throw error;
     }
   }
   async continueRun() {
     if (this.recoveryInFlight) return false;
     this.recoveryInFlight = true;
-    this.publish({ status: 'Reanudando…', error: '', stalled: false, lastActivityAt: Date.now() });
+    this.publish({ status: "Resuming…", error: '', stalled: false, lastActivityAt: Date.now() });
     try {
       let resumed = null;
       if (this.state.storedId) resumed = await this.open(this.state.storedId);
@@ -176,15 +176,15 @@ export class ChatSession {
         this.publish({ connected: true, lastActivityAt: Date.now() });
       } else resumed = await this.open();
       if (resumed?.auto_continue) {
-        this.publish({ busy: true, connected: true, recoverable: false, autoContinue: resumed.auto_continue, status: 'Reanudando…', lastActivityAt: Date.now() });
+        this.publish({ busy: true, connected: true, recoverable: false, autoContinue: resumed.auto_continue, status: "Resuming…", lastActivityAt: Date.now() });
         return true;
       }
-      const recoveryPrompt = 'Continuá desde el último punto seguro. Revisá qué quedó confirmado antes de repetir cualquier acción externa; informá brevemente el estado y seguí solo con lo que falta.';
+      const recoveryPrompt = "Resume from the last safe point. Check what was confirmed before repeating any external action. Briefly report the current status and continue with the remaining work.";
       if (this.state.busy) {
         try {
           const steered = await this.rpc.request('session.steer', { profile: this.profile, session_id: this.state.runtimeId, text: recoveryPrompt });
           if (steered?.status !== 'rejected') {
-            this.publish({ busy: true, connected: true, recoverable: false, status: 'Reanudando…', lastActivityAt: Date.now() });
+            this.publish({ busy: true, connected: true, recoverable: false, status: "Resuming…", lastActivityAt: Date.now() });
             return true;
           }
         } catch (_) {
@@ -194,7 +194,7 @@ export class ChatSession {
       await this.submit(recoveryPrompt);
       return true;
     } catch (error) {
-      this.publish({ connected: false, busy: false, recoverable: true, recoveryReason: 'continue', status: 'No se pudo reanudar todavía.', lastActivityAt: Date.now() });
+      this.publish({ connected: false, busy: false, recoverable: true, recoveryReason: 'continue', status: "Could not resume yet.", lastActivityAt: Date.now() });
       return false;
     } finally {
       this.recoveryInFlight = false;
@@ -206,20 +206,20 @@ export class ChatSession {
     const touched = { lastActivityAt: Date.now(), stalled: false };
     const p = event.payload || {};
     if (event.type === 'session.info') {
-      this.publish({ ...touched, info: p, ...(p.running === true ? { busy: true } : {}), ...(p.status === 'error' ? { busy: false, recoverable: true, recoveryReason: 'gateway', status: 'El trabajo se detuvo…' } : {}) });
+      this.publish({ ...touched, info: p, ...(p.running === true ? { busy: true } : {}), ...(p.status === 'error' ? { busy: false, recoverable: true, recoveryReason: 'gateway', status: "Work stopped…" } : {}) });
       return;
     }
-    if (event.type === 'error') { this.publish({ ...touched, busy: false, recoverable: true, recoveryReason: 'gateway', status: 'El trabajo se detuvo…', error: p.message || 'Gateway error' }); return; }
+    if (event.type === 'error') { this.publish({ ...touched, busy: false, recoverable: true, recoveryReason: 'gateway', status: "Work stopped…", error: p.message || 'Gateway error' }); return; }
     if (event.type === 'tool.start') { this.publish({ ...touched, busy: true, recoverable: false, status: activityLabel(p, 'working') }); return; }
     if (event.type === 'tool.complete') { this.publish({ ...touched, busy: true, status: activityLabel(p, 'done') }); return; }
-    if (event.type === 'message.start') { this.active = null; this.publish({ ...touched, busy: true, recoverable: false, status: 'Pensando…' }); return; }
+    if (event.type === 'message.start') { this.active = null; this.publish({ ...touched, busy: true, recoverable: false, status: "Thinking…" }); return; }
     if (event.type === 'message.delta' || event.type === 'message.complete') {
       const messages = [...this.state.messages];
       if (this.active === null) { this.active = messages.length; messages.push({ role: 'assistant', text: '' }); }
       const old = messages[this.active];
       messages[this.active] = { ...old, text: event.type === 'message.delta' ? old.text + String(p.text || '') : String(p.text ?? old.text), streaming: event.type === 'message.delta' };
       const failed = event.type === 'message.complete' && (!!p.error || p.status === 'error');
-      this.publish({ ...touched, messages, busy: event.type !== 'message.complete', status: failed ? 'El trabajo se detuvo…' : event.type === 'message.complete' ? '' : 'Respondiendo…', error: p.error || '', recoverable: failed, recoveryReason: failed ? 'turn' : '' });
+      this.publish({ ...touched, messages, busy: event.type !== 'message.complete', status: failed ? "Work stopped…" : event.type === 'message.complete' ? '' : "Responding…", error: p.error || '', recoverable: failed, recoveryReason: failed ? 'turn' : '' });
       if (event.type === 'message.complete') this.active = null;
     }
   }

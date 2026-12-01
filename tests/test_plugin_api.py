@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dashboard import plugin_api
 
 
-def test_dashboard_file_loader_imports_sibling_modules():
+def test_dashboard_file_loader_imports_sibling_modules(monkeypatch):
     """Match Hermes' file-path loader, which does not provide a package parent."""
     path = Path(plugin_api.__file__).resolve()
     module_name = "hermes_dashboard_plugin_loader_regression"
@@ -23,7 +23,17 @@ def test_dashboard_file_loader_imports_sibling_modules():
     loaded = importlib.util.module_from_spec(spec)
     sys.modules[module_name] = loaded
     try:
+        from types import ModuleType
+        foreign = ModuleType("storage")
+        monkeypatch.setitem(sys.modules, "storage", foreign)
+        monkeypatch.setitem(sys.modules, "turbo_policy", foreign)
+        before = list(sys.path)
         spec.loader.exec_module(loaded)
+        assert sys.path == before
+        assert sys.modules["storage"] is foreign
+        assert sys.modules["turbo_policy"] is foreign
+        assert loaded.storage is not foreign
+        assert loaded.turbo_policy is not foreign
         paths = {getattr(route, "path", "") for route in loaded.router.routes}
         assert "/diagnostics" in paths
     finally:
@@ -88,7 +98,7 @@ async def test_upload_attachment_uses_profile_scoped_store_and_rejects_traversal
 
 
 @pytest.mark.asyncio
-async def test_group_symlink_is_rejected_instead_of_reading_outside_profile(tmp_path, monkeypatch):
+async def test_group_symlink_is_rejected_instead_of_reading_outside_profile(tmp_path, monkeypatch, profile_dirs):
     monkeypatch.setenv("HERMES_PLUGIN_DATA_DIR", str(tmp_path / "plugin-data"))
     root = tmp_path / "plugin-data" / "researcher"
     root.mkdir(parents=True)
@@ -173,7 +183,7 @@ async def test_display_name_route_preserves_case_and_spaces(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_groups_are_persisted_under_profile_storage(monkeypatch, tmp_path):
+async def test_groups_are_persisted_under_profile_storage(monkeypatch, tmp_path, profile_dirs):
     monkeypatch.setenv("HERMES_PLUGIN_DATA_DIR", str(tmp_path / "plugin-data"))
     created = await plugin_api.create_group({"name": "Portable", "members": [], "skills": []}, profile="researcher")
     assert created["id"] == "portable"
@@ -184,7 +194,7 @@ async def test_groups_are_persisted_under_profile_storage(monkeypatch, tmp_path)
 
 
 @pytest.mark.asyncio
-async def test_diagnostics_separates_required_storage_from_optional_viewer(monkeypatch, tmp_path):
+async def test_diagnostics_separates_required_storage_from_optional_viewer(monkeypatch, tmp_path, profile_dirs):
     monkeypatch.setenv("HERMES_PLUGIN_DATA_DIR", str(tmp_path / "plugin-data"))
     result = await plugin_api.get_diagnostics("researcher")
     checks = {item["id"]: item for item in result["checks"]}

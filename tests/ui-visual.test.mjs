@@ -19,7 +19,7 @@ test('pixel surface exposes fixed Chief roster and responsive split-view contrac
   assert.match(css, /\.hb-split-view/);
   assert.match(css, /@media \(min-width: 768px\)/);
   assert.match(css, /@media \(max-width: 767px\)/);
-  assert.equal(manifest.entry, 'index-v055.js');
+  assert.equal(manifest.entry, 'index-v056.js');
   assert.equal(manifest.css, 'style-v054.css');
 });
 
@@ -42,7 +42,7 @@ test('desktop chat inspector owns one contextual live monitor and other desktop 
   assert.match(source, /function BotCard\(\{ bot, onChat, onScreen,/);
   assert.match(source, /onScreen\?\.\(bot\)/);
   assert.match(source, /className: route\.view === "chat" && bot \? "hb-mobile-surface is-chat" : "hb-mobile-surface"/);
-  assert.match(source, /onOpenMonitor \? iconButton\("Abrir monitor", monitorIcon\(\), \(\) => onOpenMonitor\(bot\), "hb-monitor-button"\)/);
+  assert.match(source, /onOpenMonitor \? iconButton\("Open monitor", monitorIcon\(\), \(\) => onOpenMonitor\(bot\), "hb-monitor-button"\)/);
   assert.match(source, /if \(inline\) return undefined;\n      viewerRef\.current = "";/);
   assert.match(source, /const inChat = route\?\.view === "chat"/);
   assert.match(source, /hb-desktop-inline-monitor/);
@@ -54,10 +54,10 @@ test('desktop chat inspector owns one contextual live monitor and other desktop 
   assert.match(source, /function ScreenPanel\(\{ bot, onClose, inline = false, onExpand, autoAcquire = false, onControlComplete \}\)/);
   assert.match(source, /const openExpanded = useCallback\(\(takeControl = false\)/);
   assert.match(source, /onClickCapture: inline && !fullscreen \? \(\) => openExpanded\(false\) : undefined/);
-  assert.match(source, /inline \? button\("Tomar control", \(\) => openExpanded\(true\)/);
+  assert.match(source, /inline \? button\("Take control", \(\) => openExpanded\(true\)/);
   assert.match(source, /if \(!autoAcquire \|\| inline \|\| connection !== "live" \|\| human\)/);
   assert.match(source, /autoAcquire: pendingControl/);
-  assert.match(source, /inline \? null : iconButton\("Cerrar monitor", closeIcon\(\), closePanel/);
+  assert.match(source, /inline \? null : iconButton\("Close monitor", closeIcon\(\), closePanel/);
   assert.match(css, /\.hb-desktop-expanded-monitor \.hb-screen-state-row \{[^}]*display:none/);
   assert.match(css, /\.hb-desktop-expanded-monitor \.hb-screen-frame \{[^}]*position:absolute;[^}]*inset:0/);
   assert.match(css, /\.hb-desktop-expanded-monitor \{[^}]*z-index:2147483000/);
@@ -101,15 +101,15 @@ test('mobile composer reserves its own height so message text cannot sit behind 
 test('first-run onboarding exposes required checks, optional viewer status, copyable commands and recheck', () => {
   assert.match(source, /function OnboardingCard/);
   assert.match(source, /\/diagnostics\?profile=/);
-  assert.match(source, /Copiar acción/);
-  assert.match(source, /Volver a comprobar/);
+  assert.match(source, /Copy action/);
+  assert.match(source, /Check again/);
   assert.match(source, /hermes plugins validate/);
   assert.match(source, /hermes-bots-console\.onboarding/);
 });
 
 test('visual contract keeps technical metadata out of the default roster and chat surface', () => {
-  assert.match(source, /Editar bot/);
-  assert.match(source, /Abrir monitor/);
+  assert.match(source, /Edit bot/);
+  assert.match(source, /Open monitor/);
   assert.match(source, /hb-compose-plus/);
   assert.match(source, /hb-compose-mic/);
   assert.match(source, /hb-editor-sheet/);
@@ -130,8 +130,8 @@ test('roster uses app-like long press semantics instead of avatar editing', () =
   assert.match(source, /saveProfileDisplayName/);
   assert.match(source, /api\.deleteProfile/);
   assert.doesNotMatch(source, /name\.trim\(\)\.toLowerCase\(\)/);
-  assert.match(source, /Confirmar eliminación/);
-  assert.match(source, /is_default.*No se puede mover ni eliminar/);
+  assert.match(source, /Confirm deletion/);
+  assert.match(source, /is_default.*Position and profile are fixed/);
   assert.match(source, /onHoldRelease: bot\.is_default \? undefined/);
   assert.match(source, /document\.addEventListener\("touchmove"/);
   assert.match(source, /getBoundingClientRect\(\)/);

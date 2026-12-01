@@ -17,20 +17,20 @@ const clone = (value) => value == null ? value : JSON.parse(JSON.stringify(value
 
 export function assertProfile(profile) {
   const value = String(profile || '');
-  if (!PROFILE_RE.test(value)) throw new Error('Perfil inválido');
+  if (!PROFILE_RE.test(value)) throw new Error("Invalid profile");
   return value;
 }
 
 function assertSafe(value, path = '') {
   if (typeof value === 'string') {
-    if (SECRET_VALUE_RE.test(value)) throw new Error(`Valor secreto no permitido: ${path}`);
+    if (SECRET_VALUE_RE.test(value)) throw new Error(`Secret value is not allowed: ${path}`);
     return;
   }
   if (Array.isArray(value)) return value.forEach((item, index) => assertSafe(item, `${path}[${index}]`));
   if (!value || typeof value !== 'object') return;
   for (const [key, child] of Object.entries(value)) {
-    if (SECRET_KEY_RE.test(key)) throw new Error(`Campo secreto no permitido: ${path}${key}`);
-    if (typeof child === 'string' && SECRET_VALUE_RE.test(child)) throw new Error(`Valor secreto no permitido: ${path}${key}`);
+    if (SECRET_KEY_RE.test(key)) throw new Error(`Secret field is not allowed: ${path}${key}`);
+    if (typeof child === 'string' && SECRET_VALUE_RE.test(child)) throw new Error(`Secret value is not allowed: ${path}${key}`);
     assertSafe(child, `${path}${key}.`);
   }
 }
@@ -48,7 +48,7 @@ export function modeAllows(mode, capability) {
 }
 
 export function requiresConfirmation(mode, operation = {}) {
-  if (!MODES.includes(mode)) throw new Error('Modo Turbo inválido');
+  if (!MODES.includes(mode)) throw new Error("Invalid Turbo mode");
   const exceptions = [...(Array.isArray(operation.exceptions) ? operation.exceptions : []), operation.exception, operation.risk].filter(Boolean);
   if (exceptions.length) return true;
   return ['confirm', 'write'].includes(String(operation.capability || operation.action || '')) && !modeAllows(mode, String(operation.capability || operation.action || ''));
@@ -83,6 +83,6 @@ export function createAuditEvent({ profile, event_id, type = 'turbo.operation.bl
   const operational = { ...metadata, account, tool, evidence, expected_result, result };
   for (const [key, value] of Object.entries(operational)) if (value == null) delete operational[key];
   assertSafe(operational);
-  for (const key of Object.keys(operational)) if (!SAFE_AUDIT_KEY_RE.test(key)) throw new Error(`Metadata de auditoría no permitida: ${key}`);
+  for (const key of Object.keys(operational)) if (!SAFE_AUDIT_KEY_RE.test(key)) throw new Error(`Audit metadata is not allowed: ${key}`);
   return { contract_version: '1', event_id: String(event_id || `audit-${profile}-${at}`).slice(0, 160), at, profile, type, actor: 'turbo-policy', outcome, metadata: clone(operational) };
 }

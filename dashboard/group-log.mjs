@@ -9,7 +9,7 @@ export async function readNativeGroupLog(requestPage, {
   if (typeof requestPage !== "function" || !isSequence(since) ||
       !Number.isSafeInteger(limit) || limit < 1 || limit > 500 ||
       !Number.isSafeInteger(maxPages) || maxPages < 1 || maxPages > 100) {
-    throw new Error("Parámetros de sincronización de grupo inválidos.");
+    throw new Error("Invalid group sync parameters.");
   }
   const events = [];
   let cursor = since;
@@ -20,21 +20,21 @@ export async function readNativeGroupLog(requestPage, {
         typeof page.has_more !== "boolean" ||
         page.cursor < cursor || page.cursor > page.latest_seq ||
         page.has_more !== (page.cursor < page.latest_seq)) {
-      throw new Error("Respuesta de paginación de grupos inválida.");
+      throw new Error("Invalid group pagination response.");
     }
     let previous = cursor;
     for (const event of page.events) {
       if (!event || !isSequence(event.seq) || event.seq <= previous ||
           event.seq > page.cursor || !event.event_id) {
-        throw new Error("El registro del grupo contiene eventos fuera de orden.");
+        throw new Error("The group log contains out-of-order events.");
       }
       previous = event.seq;
     }
     if (page.events.length ? previous !== page.cursor : page.cursor !== cursor) {
-      throw new Error("El cursor del grupo no coincide con los eventos recibidos.");
+      throw new Error("The group cursor does not match the events received.");
     }
     if (page.has_more && page.cursor === cursor) {
-      throw new Error("El registro de grupo no avanza; evitamos un bucle infinito.");
+      throw new Error("The group log cursor stopped advancing. Sync stopped to avoid a loop.");
     }
     events.push(...page.events);
     cursor = page.cursor;

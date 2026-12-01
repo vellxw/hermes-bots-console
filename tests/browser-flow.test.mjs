@@ -45,8 +45,8 @@ test('browser context is local, headed, visible and profile-isolated', () => {
   assert.equal(isolated.display.env.XAUTHORITY.includes('researcher'), true);
   assert.equal(isolated.desktop.name, 'hermes:researcher');
   assert.throws(() => validateBrowserContext({ ...isolated, browser: { ...isolated.browser, headless: true } }, 'researcher'), /local|headed|visible/i);
-  assert.throws(() => validateBrowserContext({ ...isolated, browser_profile: '/profiles/writer/bot-desktop/browser-profile' }, 'researcher'), /browser_profile|perfil/i);
-  assert.throws(() => createBrowserContext('researcher', { browser_profile: '/tmp/shared-browser' }), /aislamiento|perfil/i);
+  assert.throws(() => validateBrowserContext({ ...isolated, browser_profile: '/profiles/writer/bot-desktop/browser-profile' }, 'researcher'), /browser_profile|profile/i);
+  assert.throws(() => createBrowserContext('researcher', { browser_profile: '/tmp/shared-browser' }), /isolated|profile/i);
 });
 
 test('detects an already-open account, asks once for ambiguity and reuses the preference', () => {
@@ -82,7 +82,7 @@ test('keeps provider consent, Hermes enablement and account activation as separa
   assert.equal(pending.stages.browser_open, 'verified');
   assert.equal(pending.stages.provider_consent, 'pending');
   assert.equal(pending.stages.account_active, 'pending');
-  assert.throws(() => selectAccount(pending, 'unknown@example.com'), /no está abierta/i);
+  assert.throws(() => selectAccount(pending, 'unknown@example.com'), /not open/i);
   const verified = verifyAccountReadback(pending, snapshot());
   assert.equal(verified.status, 'ready');
   assert.equal(verified.stages.account_active, 'verified');
@@ -121,11 +121,11 @@ test('autonomous mode requires a current grant and revocation blocks execution',
   const blocked = createBrowserOperation({
     profile: 'researcher', context: fixture.context, detection: fixture.detection, mode: 'autonomous', capability: 'write',
     grantLedger: revoked, grantId: 'grant-researcher-example', tool: 'local-browser', action: 'mock reversible write',
-    steps: ['Detener si el grant no está activo'], evidence: ['grant.active.readback'], expected_result: 'No se ejecuta.',
+    steps: ["Stop si el grant no está activo"], evidence: ['grant.active.readback'], expected_result: 'No se ejecuta.',
   });
   assert.equal(blocked.status, 'blocked');
   assert.equal(blocked.stop_reason, 'authorization-required');
-  assert.throws(() => executeBrowserOperation(blocked, { profile: 'researcher', execute: () => ({ evidence: [] }) }), /bloqueada/i);
+  assert.throws(() => executeBrowserOperation(blocked, { profile: 'researcher', execute: () => ({ evidence: [] }) }), /blocked/i);
   const risk = classifyRisk({ action: 'abrir checkout y pagar', risk_flags: ['high risk'] });
   assert.deepEqual(risk.gates, ['payment', 'high_risk']);
   assert.equal(evaluateBrowserAuthorization({ mode: 'autonomous', capability: 'write', ledger: fixture.ledger, grantId: 'grant-researcher-example', risk }).allowed, false);
@@ -145,8 +145,8 @@ test('executed result is accepted only from a profile-matched adapter with readb
   assert.equal(result.status, 'executed');
   assert.equal(result.execute, false);
   assert.equal(result.evidence[0].status, 'verified');
-  assert.throws(() => executeBrowserOperation(fixture.autonomous, { profile: 'writer', execute: () => ({ evidence: [] }) }), /otro perfil/i);
-  assert.throws(() => executeBrowserOperation(fixture.autonomous, { profile: 'researcher', browser_profile: fixture.autonomous.browser_profile, execute: () => ({ result: 'missing evidence' }) }), /evidencia/i);
+  assert.throws(() => executeBrowserOperation(fixture.autonomous, { profile: 'writer', execute: () => ({ evidence: [] }) }), /another profile/i);
+  assert.throws(() => executeBrowserOperation(fixture.autonomous, { profile: 'researcher', browser_profile: fixture.autonomous.browser_profile, execute: () => ({ result: 'missing evidence' }) }), /evidence/i);
 });
 
 test('browser flow facade keeps the ledger and operations profile-scoped', () => {
@@ -157,23 +157,23 @@ test('browser flow facade keeps the ledger and operations profile-scoped', () =>
   const detection = flow.detect(snapshot(), 'example.com');
   assert.equal(detection.status, 'ready');
   assert.equal(flow.operation({ detection, mode: 'planning', capability: 'plan', grantId: 'grant-example', action: 'read example.com' }).profile, 'researcher');
-  assert.throws(() => createBrowserFlow('writer', { context: isolated, ledger }), /otro perfil|perfil/i);
+  assert.throws(() => createBrowserFlow('writer', { context: isolated, ledger }), /another profile/i);
 });
 
 test('cache-busted dashboard wires the browser-flow policy and visible evidence card', async () => {
   const { readFile } = await import('node:fs/promises');
-  const source = await readFile(new URL('../dashboard/index-v055.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../dashboard/index-v056.js', import.meta.url), 'utf8');
   const css = await readFile(new URL('../dashboard/style-v054.css', import.meta.url), 'utf8');
   const manifest = JSON.parse(await readFile(new URL('../dashboard/manifest.json', import.meta.url), 'utf8'));
-  const browserFlow = await import(new URL('../dashboard/browser-flow-v001.mjs', import.meta.url));
+  const browserFlow = await import(new URL('../dashboard/browser-flow-v002.mjs', import.meta.url));
   assert.equal(typeof browserFlow.createBrowserContext, 'function');
-  assert.match(source, /browser-flow-v001\.mjs/);
+  assert.match(source, /browser-flow-v002\.mjs/);
   assert.match(source, /BrowserFlowCard/);
-  assert.match(source, /local · headed · visible/);
-  assert.match(source, /No se afirma que la cuenta esté activa/);
+  assert.match(source, /local · visible window/);
+  assert.match(source, /The Gateway has not reported an account/);
   assert.match(css, /\.hb-browser-flow/);
   assert.equal(manifest.version, '0.5.0-rc.1');
-  assert.equal(manifest.entry, 'index-v055.js');
+  assert.equal(manifest.entry, 'index-v056.js');
   assert.equal(manifest.css, 'style-v054.css');
-  assert.equal(manifest.browser_flow, 'browser-flow-v001.mjs');
+  assert.equal(manifest.browser_flow, 'browser-flow-v002.mjs');
 });

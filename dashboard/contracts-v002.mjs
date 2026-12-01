@@ -24,26 +24,26 @@ const clone = (value) => value == null ? value : JSON.parse(JSON.stringify(value
 
 export function assertProfile(profile) {
   const value = String(profile ?? '');
-  if (!PROFILE_RE.test(value)) throw new Error('Perfil inválido');
+  if (!PROFILE_RE.test(value)) throw new Error("Invalid profile");
   return value;
 }
 
 function assertNoSecretKeys(value, path = '') {
   if (Array.isArray(value)) {
     value.forEach((item, index) => {
-      if (typeof item === 'string' && SECRET_VALUE_RE.test(item)) throw new Error(`Valor secreto no permitido: ${path}[${index}]`);
+      if (typeof item === 'string' && SECRET_VALUE_RE.test(item)) throw new Error(`Secret value is not allowed: ${path}[${index}]`);
       assertNoSecretKeys(item, `${path}[${index}]`);
     });
     return;
   }
   if (typeof value === 'string') {
-    if (SECRET_VALUE_RE.test(value)) throw new Error(`Valor secreto no permitido: ${path}`);
+    if (SECRET_VALUE_RE.test(value)) throw new Error(`Secret value is not allowed: ${path}`);
     return;
   }
   if (!value || typeof value !== 'object') return;
   for (const [key, child] of Object.entries(value)) {
-    if (SECRET_KEY_RE.test(key)) throw new Error(`Campo secreto no permitido: ${path}${key}`);
-    if (typeof child === 'string' && SECRET_VALUE_RE.test(child)) throw new Error(`Valor secreto no permitido: ${path}${key}`);
+    if (SECRET_KEY_RE.test(key)) throw new Error(`Secret field is not allowed: ${path}${key}`);
+    if (typeof child === 'string' && SECRET_VALUE_RE.test(child)) throw new Error(`Secret value is not allowed: ${path}${key}`);
     assertNoSecretKeys(child, `${path}${key}.`);
   }
 }
@@ -55,8 +55,8 @@ function assertNoInlinePayload(value, path = '') {
   }
   if (!value || typeof value !== 'object') return;
   for (const [key, child] of Object.entries(value)) {
-    if (INLINE_PAYLOAD_KEY_RE.test(key)) throw new Error(`Contenido inline no permitido: ${path}${key}`);
-    if (typeof child === 'string' && SECRET_VALUE_RE.test(child)) throw new Error(`Contenido secreto no permitido: ${path}${key}`);
+    if (INLINE_PAYLOAD_KEY_RE.test(key)) throw new Error(`Inline content is not allowed: ${path}${key}`);
+    if (typeof child === 'string' && SECRET_VALUE_RE.test(child)) throw new Error(`Secret content is not allowed: ${path}${key}`);
     assertNoInlinePayload(child, `${path}${key}.`);
   }
 }
@@ -64,7 +64,7 @@ function assertNoInlinePayload(value, path = '') {
 function normalizeStorageKey(value, profile, field = 'storage_key') {
   const key = String(value || '');
   const match = key.match(ATTACHMENT_STORAGE_KEY_RE);
-  if (!match || match[1] !== profile) throw new Error(`${field} sin contrato profile-scoped`);
+  if (!match || match[1] !== profile) throw new Error(`${field} has no profile-scoped contract`);
   return key;
 }
 
@@ -85,44 +85,44 @@ function defaultProfileState(profile, now) {
 }
 
 function normalizeStateGrants(profile, grants, now) {
-  if (!Array.isArray(grants)) throw new Error('Ledger de grants inválido');
+  if (!Array.isArray(grants)) throw new Error("Invalid grant ledger");
   return grants.map((raw) => {
-    if (!raw || typeof raw !== 'object') throw new Error('Grant inválido');
+    if (!raw || typeof raw !== 'object') throw new Error("Invalid grant");
     assertNoSecretKeys(raw);
     const service = String(raw.service || '').trim().slice(0, 80);
     const account = String(raw.account || '').trim().slice(0, 160);
     const capabilities = [...new Set((Array.isArray(raw.capabilities) ? raw.capabilities : []).map((item) => String(item).trim()).filter(Boolean))].slice(0, 32);
     const status = String(raw.status || 'active');
-    if (!service || !account || (!capabilities.length && status !== 'revoked') || !['active', 'revoked', 'pending'].includes(status)) throw new Error('Grant inválido');
+    if (!service || !account || (!capabilities.length && status !== 'revoked') || !['active', 'revoked', 'pending'].includes(status)) throw new Error("Invalid grant");
     const persistent = Boolean(raw.persistent);
     return { grant_id: String(raw.grant_id || `${profile}-${service}-${account}`).slice(0, 160), contract_version: CONTRACT_VERSION, profile, service, account, capabilities, persistent, scope: persistent ? 'profile' : 'once', owner: { type: 'profile', profile }, status, granted_at: Number.isFinite(Number(raw.granted_at)) ? Number(raw.granted_at) : now, expires_at: raw.expires_at == null ? null : Number(raw.expires_at), ...(raw.revoked_at == null ? {} : { revoked_at: Number(raw.revoked_at) }) };
   });
 }
 
 function normalizeAuditTrail(profile, audit) {
-  if (!Array.isArray(audit)) throw new Error('Auditoría inválida');
+  if (!Array.isArray(audit)) throw new Error("Invalid audit log");
   return audit.slice(-200).map((event) => createAuditEvent({ ...event, profile }));
 }
 
 export function normalizeProfileState(profile, patch = {}, { now = Date.now() } = {}) {
   profile = assertProfile(profile);
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Estado de perfil inválido');
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error("Invalid profile state");
   assertNoSecretKeys(patch);
   const allowed = { session: new Set(['stored_id', 'runtime_id']), turbo: new Set(['mode', 'grants']), ui: new Set(['route', 'draft']) };
   const topLevel = new Set(['contract_version', 'profile', 'updated_at', 'session', 'turbo', 'audit', 'ui']);
-  for (const key of Object.keys(patch)) if (!topLevel.has(key)) throw new Error(`Campo de estado no permitido: ${key}`);
+  for (const key of Object.keys(patch)) if (!topLevel.has(key)) throw new Error(`State field is not allowed: ${key}`);
   for (const [section, keys] of Object.entries(allowed)) {
     if (patch[section] == null) continue;
-    if (!patch[section] || typeof patch[section] !== 'object' || Array.isArray(patch[section])) throw new Error(`Sección de estado inválida: ${section}`);
-    for (const key of Object.keys(patch[section])) if (!keys.has(key)) throw new Error(`Campo de estado no permitido: ${section}.${key}`);
+    if (!patch[section] || typeof patch[section] !== 'object' || Array.isArray(patch[section])) throw new Error(`Invalid state section: ${section}`);
+    for (const key of Object.keys(patch[section])) if (!keys.has(key)) throw new Error(`State field is not allowed: ${section}.${key}`);
   }
-  if (patch.profile && assertProfile(patch.profile) !== profile) throw new Error('El estado pertenece a otro perfil');
+  if (patch.profile && assertProfile(patch.profile) !== profile) throw new Error("State belongs to another profile");
   const base = defaultProfileState(profile, now);
   const state = { ...base, ...clone(patch), contract_version: CONTRACT_VERSION, profile, updated_at: Number.isFinite(Number(patch.updated_at)) ? Number(patch.updated_at) : now, session: { ...base.session, ...(patch.session || {}) }, turbo: { ...base.turbo, ...(patch.turbo || {}) }, audit: Array.isArray(patch.audit) ? clone(patch.audit) : base.audit, ui: { ...base.ui, ...(patch.ui || {}) } };
-  if (!['planning', 'simulation', 'autonomous'].includes(state.turbo.mode)) throw new Error('Modo Turbo inválido');
+  if (!['planning', 'simulation', 'autonomous'].includes(state.turbo.mode)) throw new Error("Invalid Turbo mode");
   state.turbo.grants = normalizeStateGrants(profile, state.turbo.grants || [], now);
   state.audit = normalizeAuditTrail(profile, state.audit);
-  if (typeof state.ui.route !== 'string' || !['roster', 'chat', 'groups', 'group'].includes(state.ui.route)) throw new Error('Ruta de UI inválida');
+  if (typeof state.ui.route !== 'string' || !['roster', 'chat', 'groups', 'group'].includes(state.ui.route)) throw new Error("Invalid UI route");
   assertNoSecretKeys(state);
   return state;
 }
@@ -138,7 +138,7 @@ export function createMemoryStorage(initial = {}) {
 }
 
 export function createProfileStateStore(storage, { clock = Date.now } = {}) {
-  if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') throw new Error('Storage inválido');
+  if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') throw new Error("Invalid storage");
   return {
     get(profile) {
       profile = assertProfile(profile);
@@ -181,7 +181,7 @@ function requireScopedString(value, field, profile) {
   const text = String(value ?? '').trim();
   const escaped = profile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const marker = new RegExp(`(?:^|[\\/:])${escaped}(?:$|[\\/])`, 'i');
-  if (!text || PATH_TRAVERSAL_RE.test(text) || !marker.test(text)) throw new Error(`Recurso sin aislamiento por perfil: ${field}`);
+  if (!text || PATH_TRAVERSAL_RE.test(text) || !marker.test(text)) throw new Error(`Resource is not isolated by profile: ${field}`);
   return text;
 }
 
@@ -211,17 +211,17 @@ export function createIsolationBinding(profile, input = {}) {
 }
 
 export function validateIsolationBinding(binding, expectedProfile = binding?.profile) {
-  if (!binding || typeof binding !== 'object') throw new Error('Binding de aislamiento inválido');
+  if (!binding || typeof binding !== 'object') throw new Error("Invalid isolation binding");
   const profile = assertProfile(expectedProfile);
-  if (assertProfile(binding.profile) !== profile) throw new Error('Binding de otro perfil');
-  if (binding.desktop_name !== `hermes:${profile}`) throw new Error('desktop_name no coincide con el perfil');
+  if (assertProfile(binding.profile) !== profile) throw new Error("Binding belongs to another profile");
+  if (binding.desktop_name !== `hermes:${profile}`) throw new Error("desktop_name does not match the profile");
   requireScopedString(binding.browser_profile, 'browser_profile', profile);
   requireScopedString(binding.gateway_socket, 'gateway_socket', profile);
-  if (!binding.display || !Number.isInteger(binding.display.number) || binding.display.number < 0) throw new Error('display inválido');
+  if (!binding.display || !Number.isInteger(binding.display.number) || binding.display.number < 0) throw new Error("Invalid display");
   requireScopedString(binding.display.socket, 'display.socket', profile);
-  if (!binding.lease || assertProfile(binding.lease.profile) !== profile) throw new Error('lease sin aislamiento por perfil');
-  if (!SAFE_HOLDERS.has(binding.lease.holder) || !SAFE_LEASE_STATUS.has(binding.lease.status)) throw new Error('lease inválido');
-  if (!String(binding.lease.viewer_id || '').trim()) throw new Error('viewer_id inválido');
+  if (!binding.lease || assertProfile(binding.lease.profile) !== profile) throw new Error("Lease is not isolated by profile");
+  if (!SAFE_HOLDERS.has(binding.lease.holder) || !SAFE_LEASE_STATUS.has(binding.lease.status)) throw new Error("Invalid lease");
+  if (!String(binding.lease.viewer_id || '').trim()) throw new Error("Invalid viewer_id");
   return clone({ ...binding, contract_version: CONTRACT_VERSION, profile });
 }
 
@@ -232,16 +232,16 @@ export function createAuthorizationLedger(profile, { clock = Date.now } = {}) {
 function normalizeGrant(ledger, input, now) {
   assertNoSecretKeys(input);
   const profile = assertProfile(ledger.profile);
-  if (!input || typeof input !== 'object') throw new Error('Grant inválido');
+  if (!input || typeof input !== 'object') throw new Error("Invalid grant");
   const service = String(input.service || '').trim().slice(0, 80);
   const account = String(input.account || '').trim().slice(0, 160);
   const capabilities = [...new Set((Array.isArray(input.capabilities) ? input.capabilities : []).map((item) => String(item).trim()).filter(Boolean))].slice(0, 32);
-  if (!service || !account || (!capabilities.length && input.status !== 'revoked')) throw new Error('Grant incompleto');
-  if (SECRET_VALUE_RE.test(service) || SECRET_VALUE_RE.test(account) || capabilities.some((item) => SECRET_VALUE_RE.test(item))) throw new Error('Secreto no permitido en grant');
+  if (!service || !account || (!capabilities.length && input.status !== 'revoked')) throw new Error("Incomplete grant");
+  if (SECRET_VALUE_RE.test(service) || SECRET_VALUE_RE.test(account) || capabilities.some((item) => SECRET_VALUE_RE.test(item))) throw new Error("Secrets are not allowed in grants");
   const persistent = Boolean(input.persistent);
   const grantId = String(input.grant_id || `${profile}-${service}-${account}`).slice(0, 160);
   const status = String(input.status || 'active');
-  if (!['active', 'revoked', 'pending'].includes(status)) throw new Error('Estado de grant inválido');
+  if (!['active', 'revoked', 'pending'].includes(status)) throw new Error("Invalid grant state");
   return {
     grant_id: grantId,
     contract_version: CONTRACT_VERSION,
@@ -260,14 +260,14 @@ function normalizeGrant(ledger, input, now) {
 }
 
 export function grantAuthorization(ledger, input, { clock = Date.now } = {}) {
-  if (!ledger || !Array.isArray(ledger.grants)) throw new Error('Ledger inválido');
+  if (!ledger || !Array.isArray(ledger.grants)) throw new Error("Invalid ledger");
   const next = normalizeGrant(ledger, input, clock());
   const grants = ledger.grants.filter((item) => item.grant_id !== next.grant_id && !(item.service === next.service && item.account === next.account));
   return { ...clone(ledger), contract_version: CONTRACT_VERSION, grants: [...grants, next], updated_at: clock() };
 }
 
 export function revokeAuthorization(ledger, grantId, { clock = Date.now } = {}) {
-  if (!ledger || !Array.isArray(ledger.grants)) throw new Error('Ledger inválido');
+  if (!ledger || !Array.isArray(ledger.grants)) throw new Error("Invalid ledger");
   const id = String(grantId || '');
   return { ...clone(ledger), grants: ledger.grants.map((grant) => grant.grant_id === id ? { ...grant, status: 'revoked', capabilities: [], revoked_at: clock() } : grant), updated_at: clock() };
 }
@@ -278,31 +278,31 @@ export function isAuthorizationActive(ledger, grantId, capability, now = Date.no
 
 export function createAuditEvent({ event_id, profile, type, actor = 'system', outcome = 'ok', metadata = {}, account, tool, evidence, expected_result, result, at = Date.now() }) {
   profile = assertProfile(profile);
-  if (!AUDIT_TYPES.includes(type)) throw new Error(`Evento de auditoría no permitido: ${type}`);
-  if (!event_id || !String(event_id).trim()) throw new Error('event_id requerido');
-  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('metadata inválida');
+  if (!AUDIT_TYPES.includes(type)) throw new Error(`Audit event is not allowed: ${type}`);
+  if (!event_id || !String(event_id).trim()) throw new Error("event_id is required");
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error("Invalid metadata");
   const operational = { ...metadata };
   for (const [key, value] of Object.entries({ account, tool, evidence, expected_result, result })) if (value != null) operational[key] = String(value).slice(0, 240);
   assertNoSecretKeys(operational);
-  for (const key of Object.keys(operational)) if (SAFE_AUDIT_METADATA_KEY_RE.test(key)) throw new Error(`Contenido no permitido en auditoría: ${key}`);
+  for (const key of Object.keys(operational)) if (SAFE_AUDIT_METADATA_KEY_RE.test(key)) throw new Error(`Content is not allowed in the audit log: ${key}`);
   return { contract_version: CONTRACT_VERSION, event_id: String(event_id).slice(0, 160), at: Number.isFinite(Number(at)) ? Number(at) : Date.now(), profile, type, actor: String(actor || 'system').slice(0, 80), outcome: String(outcome || 'ok').slice(0, 80), metadata: clone(operational) };
 }
 
 function cleanName(value) {
   const name = String(value || '').trim();
-  if (!name || name.length > 240 || name.includes('/') || name.includes('\\') || /[\u0000-\u001f]/.test(name)) throw new Error('Nombre de adjunto inválido');
+  if (!name || name.length > 240 || name.includes('/') || name.includes('\\') || /[\u0000-\u001f]/.test(name)) throw new Error("Invalid attachment name");
   return name;
 }
 
 export function normalizeAttachmentDescriptor(input, profile) {
   profile = assertProfile(profile || input?.profile);
-  if (input?.profile != null && assertProfile(input.profile) !== profile) throw new Error('Adjunto de otro perfil');
+  if (input?.profile != null && assertProfile(input.profile) !== profile) throw new Error("Attachment belongs to another profile");
   assertNoInlinePayload(input || {});
   const name = cleanName(input?.name);
   const type = String(input?.type || 'application/octet-stream').toLowerCase().split(';')[0];
   const size = Number(input?.size || 0);
-  if (!Number.isInteger(size) || size < 0 || size > 25 * 1024 * 1024) throw new Error('Adjunto demasiado grande');
-  if (!(type.startsWith('image/') || type.startsWith('audio/') || type.startsWith('video/') || ['application/pdf', 'application/msword', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/rtf', 'text/plain', 'text/markdown', 'text/csv', 'application/octet-stream'].includes(type))) throw new Error('Tipo MIME de adjunto no permitido');
+  if (!Number.isInteger(size) || size < 0 || size > 25 * 1024 * 1024) throw new Error("Attachment is too large");
+  if (!(type.startsWith('image/') || type.startsWith('audio/') || type.startsWith('video/') || ['application/pdf', 'application/msword', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/rtf', 'text/plain', 'text/markdown', 'text/csv', 'application/octet-stream'].includes(type))) throw new Error("Attachment MIME type is not allowed");
   const storageKey = input?.storage_key == null ? null : normalizeStorageKey(input.storage_key, profile);
   return {
     id: String(input?.id || `attachment-${profile}-${Date.now()}`).slice(0, 160),
@@ -330,10 +330,10 @@ export function normalizeVoiceDescriptor(input) {
   assertNoInlinePayload(input || {});
   const profile = assertProfile(input?.profile);
   const mime_type = String(input?.mime_type || '').toLowerCase().split(';')[0];
-  if (!SAFE_VOICE_MIME.has(mime_type)) throw new Error('MIME de voz no permitido');
+  if (!SAFE_VOICE_MIME.has(mime_type)) throw new Error("Voice MIME type is not allowed");
   const duration_ms = Number(input?.duration_ms || 0);
-  if (!Number.isInteger(duration_ms) || duration_ms < 0 || duration_ms > 60 * 60 * 1000) throw new Error('Duración de voz inválida');
-  const storage_key = normalizeStorageKey(input?.storage_key || `hermes-bots-console://${profile}/${String(input?.voice_id || `voice-${Date.now()}`)}`, profile, 'Voz');
+  if (!Number.isInteger(duration_ms) || duration_ms < 0 || duration_ms > 60 * 60 * 1000) throw new Error("Invalid recording duration");
+  const storage_key = normalizeStorageKey(input?.storage_key || `hermes-bots-console://${profile}/${String(input?.voice_id || `voice-${Date.now()}`)}`, profile, "Voice");
   return {
     voice_id: String(input?.voice_id || `voice-${profile}-${Date.now()}`).slice(0, 160),
     profile,
@@ -347,12 +347,12 @@ export function normalizeVoiceDescriptor(input) {
 }
 
 export function normalizeMultimodalResponse(input) {
-  if (!input || typeof input !== 'object') throw new Error('Respuesta multimodal inválida');
+  if (!input || typeof input !== 'object') throw new Error("Invalid multimodal response");
   assertNoInlinePayload(input);
   const profile = assertProfile(input.profile);
   const text = String(input.text || '').slice(0, 200000);
   const attachments = (Array.isArray(input.attachments) ? input.attachments : []).map((item) => normalizeAttachmentDescriptor(item, profile));
-  if (input.voice?.profile != null && assertProfile(input.voice.profile) !== profile) throw new Error('Voz de otro perfil');
+  if (input.voice?.profile != null && assertProfile(input.voice.profile) !== profile) throw new Error("Voice recording belongs to another profile");
   const voice = input.voice ? normalizeVoiceDescriptor(input.voice.profile == null ? { ...input.voice, profile } : input.voice) : null;
   return {
     contract_version: CONTRACT_VERSION,
@@ -423,9 +423,9 @@ export function createDryRunFixture(profile = 'researcher', { now = Date.now() }
     lease: { profile, holder: 'agent', viewer_id: `viewer-${profile}`, status: 'held' },
   });
   const response = normalizeMultimodalResponse({
-    response_id: `response-${profile}-dry-run`, profile, text: '# Dry run\n\n**Contrato listo**.',
-    attachments: [{ id: `attachment-${profile}-1`, name: 'resultado.md', type: 'text/markdown', size: 64, kind: 'document', source: 'fixture', storage_key: `hermes-bots-console://${profile}/attachment-1` }],
-    voice: { voice_id: `voice-${profile}-1`, profile, mime_type: 'audio/webm', duration_ms: 400, source: 'microphone', transcript: 'Contrato listo', storage_key: `hermes-bots-console://${profile}/voice-1` },
+    response_id: `response-${profile}-dry-run`, profile, text: '# Dry run\n\n**Contract ready**.',
+    attachments: [{ id: `attachment-${profile}-1`, name: 'result.md', type: 'text/markdown', size: 64, kind: 'document', source: 'fixture', storage_key: `hermes-bots-console://${profile}/attachment-1` }],
+    voice: { voice_id: `voice-${profile}-1`, profile, mime_type: 'audio/webm', duration_ms: 400, source: 'microphone', transcript: "Contract ready", storage_key: `hermes-bots-console://${profile}/voice-1` },
     created_at: now,
   });
   const rpc_responses = createDryRunRpcResponses(profile);

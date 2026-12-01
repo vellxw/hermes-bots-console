@@ -6,8 +6,8 @@ test('membership compares native roster, ignoring order', () => {
   assert.equal(isMembershipChanged(['alpha','beta'],['beta','alpha']),false);
   assert.equal(isMembershipChanged(['alpha'],['alpha','beta']),true);
   assert.equal(assertNativeRoomMembers(['beta','alpha'], {room_id:'r',members:[{member_id:'alpha'},{profile:'beta'}]}),true);
-  assert.throws(() => assertNativeRoomMembers(['alpha'],{room_id:'r',members:[{member_id:'beta'}]}),/no coinciden/);
-  assert.throws(() => assertNativeRoomMembers(['alpha'],{room_id:'r'}),/no coinciden/);
+  assert.throws(() => assertNativeRoomMembers(['alpha'],{room_id:'r',members:[{member_id:'beta'}]}),/members differ/);
+  assert.throws(() => assertNativeRoomMembers(['alpha'],{room_id:'r'}),/members differ/);
 });
 
 test('finds a hosted room across pages using next_offset', async () => {
@@ -21,7 +21,7 @@ test('finds a hosted room across pages using next_offset', async () => {
   });
   assert.deepEqual(seen,[0,250,500]);
   assert.equal(found,target);
-  assert.throws(() => assertNativeMembershipEditable(['alpha'],['beta'],found),/membresía/);
+  assert.throws(() => assertNativeMembershipEditable(['alpha'],['beta'],found),/membership/);
 });
 
 test('only a complete list can show a room has not been created',async()=>{
@@ -34,10 +34,10 @@ test('only a complete list can show a room has not been created',async()=>{
 });
 
 test('missing, repeated, invalid and endless cursor streams fail closed',async()=>{
-  await assert.rejects(()=>findNativeRoom('x',async()=>({rooms:[]})),/paginación/);
-  await assert.rejects(()=>findNativeRoom('x',async()=>({rooms:[],next_offset:0})),/paginación/);
-  await assert.rejects(()=>findNativeRoom('x',async()=>({rooms:[],next_offset:'250'})),/paginación/);
-  await assert.rejects(()=>findNativeRoom('x',async()=>({rooms:'bad',next_offset:null})),/inválida/);
-  await assert.rejects(()=>findNativeRoom('x',async({offset})=>({rooms:[],next_offset:offset+250}),{maxPages:2}),/demasiado grande/);
+  await assert.rejects(()=>findNativeRoom('x',async()=>({rooms:[]})),/pagination/);
+  await assert.rejects(()=>findNativeRoom('x',async()=>({rooms:[],next_offset:0})),/pagination/);
+  await assert.rejects(()=>findNativeRoom('x',async()=>({rooms:[],next_offset:'250'})),/pagination/);
+  await assert.rejects(()=>findNativeRoom('x',async()=>({rooms:'bad',next_offset:null})),/invalid/i);
+  await assert.rejects(()=>findNativeRoom('x',async({offset})=>({rooms:[],next_offset:offset+250}),{maxPages:2}),/too large/);
   await assert.rejects(()=>findNativeRoom('x',async()=>{throw Error('offline');}),/offline/);
 });

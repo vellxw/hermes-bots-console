@@ -20,7 +20,7 @@ PLUGIN_DATA_NAME = "hermes-bots-console"
 def assert_profile(profile: Any) -> str:
     value = str(profile or "")
     if not PROFILE_RE.fullmatch(value):
-        raise ValueError("Perfil inválido")
+        raise ValueError("Invalid profile")
     return value
 
 
@@ -53,23 +53,24 @@ def _mkdir_private(path: Path) -> None:
 def profile_storage_root(
     profile: Any,
     *,
-    hermes_home: str | Path | None = None,
     data_dir: str | Path | None = None,
 ) -> Path:
     """Return and create the persistent directory owned by one Hermes profile.
 
-    ``HERMES_PLUGIN_DATA_DIR`` is an explicit integration hook for test and
-    packaged deployments. Without it, the public Hermes profile layout is used:
-    ``$HERMES_HOME/profiles/<profile>/plugin-data/hermes-bots-console``.
+    The public Hermes profile resolver handles both the default profile and
+    dashboards launched under a named profile. A deployment override changes
+    the storage destination only after Hermes confirms that the profile exists.
     """
+    from hermes_cli.profiles import get_profile_dir, profile_exists
+
     profile = assert_profile(profile)
+    if not profile_exists(profile):
+        raise FileNotFoundError(f"Unknown Hermes profile: {profile}")
     configured_data_dir = data_dir if data_dir is not None else os.environ.get("HERMES_PLUGIN_DATA_DIR")
     if configured_data_dir:
         root = Path(configured_data_dir).expanduser() / profile
     else:
-        configured_home = hermes_home if hermes_home is not None else os.environ.get("HERMES_HOME")
-        home = Path(configured_home).expanduser() if configured_home else Path.home() / ".hermes"
-        root = home / "profiles" / profile / "plugin-data" / PLUGIN_DATA_NAME
+        root = get_profile_dir(profile) / "plugin-data" / PLUGIN_DATA_NAME
     _mkdir_private(root)
     return root
 

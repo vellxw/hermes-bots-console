@@ -5,21 +5,13 @@ import inspect
 import json
 import os
 import re
-import sys
+import importlib.util
 import tempfile
 import time
 import uuid
 from pathlib import Path
 from threading import RLock
 from typing import Any, Protocol
-
-# Hermes loads dashboard APIs from their file path rather than as a Python
-# package. Keep sibling imports working in both modes: package imports are used
-# by tests, while the file-path loader needs the dashboard directory on the
-# import path for the fallback imports below.
-_PLUGIN_DASHBOARD_DIR = Path(__file__).resolve().parent
-if str(_PLUGIN_DASHBOARD_DIR) not in sys.path:
-    sys.path.insert(0, str(_PLUGIN_DASHBOARD_DIR))
 
 try:
     from fastapi import APIRouter, File, HTTPException, UploadFile
@@ -47,15 +39,30 @@ except ModuleNotFoundError:  # pragma: no cover - keeps pure unit tests usable w
 
     APIRouter = _Router  # type: ignore[misc,assignment]
 
-try:
-    from .turbo_policy import TurboStore, _normalize_grant
-except ImportError:  # pragma: no cover - direct plugin loading fallback
-    from turbo_policy import TurboStore, _normalize_grant
+def _load_sibling(name: str):
+    """Load one plugin-owned file when Hermes imports this router by path."""
+    path = Path(__file__).with_name(f"{name}.py")
+    spec = importlib.util.spec_from_file_location(f"hermes_bots_console_{name}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load Hermes Bot Command module: {name}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
-try:
-    from .storage import _mkdir_private, _reject_symlink, migrate_legacy, profile_storage_root, write_json_atomic
-except ImportError:  # pragma: no cover - direct plugin loading fallback
-    from storage import _mkdir_private, _reject_symlink, migrate_legacy, profile_storage_root, write_json_atomic
+
+if __package__ == "dashboard":
+    from . import storage, turbo_policy
+else:
+    storage = _load_sibling("storage")
+    turbo_policy = _load_sibling("turbo_policy")
+
+TurboStore = turbo_policy.TurboStore
+_normalize_grant = turbo_policy._normalize_grant
+_mkdir_private = storage._mkdir_private
+_reject_symlink = storage._reject_symlink
+migrate_legacy = storage.migrate_legacy
+profile_storage_root = storage.profile_storage_root
+write_json_atomic = storage.write_json_atomic
 
 router = APIRouter()
 _LOCK = RLock()
@@ -273,7 +280,12 @@ def _clean_turbo_grants(value: Any, profile: str) -> list[dict[str, Any]]:
 
 
 def _profile_storage(profile: str) -> Path:
-    root = profile_storage_root(profile)
+    try:
+        root = profile_storage_root(profile)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ModuleNotFoundError as exc:
+        raise HTTPException(status_code=503, detail="Hermes profile services are unavailable") from exc
     migrate_legacy(_LEGACY_ROOT, profile, root)
     return root
 
@@ -646,7 +658,7 @@ async def update_turbo_profile(profile: str, body: dict[str, Any]) -> dict[str, 
     try:
         requested_mode = str(body["mode"]) if "mode" in body else None
         if requested_mode is not None and requested_mode not in _TURBO_MODES:
-            raise ValueError("Modo Turbo inválido")
+            raise ValueError("Invalid Turbo mode")
         has_grants = "grants" in body
         requested: list[Any] = []
         if has_grants:
@@ -724,6 +736,7 @@ async def get_turbo_audit(profile: str) -> dict[str, Any]:
 @router.post("/turbo/{profile}/authorize")
 async def authorize_turbo_operation(profile: str, body: dict[str, Any]) -> dict[str, Any]:
     profile = _clean_turbo_profile(profile)
+    """Evaluate the advisory ledger. The agent does not call this endpoint before tools."""
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="Invalid Turbo operation")
     try:
@@ -736,18 +749,18 @@ async def authorize_turbo_operation(profile: str, body: dict[str, Any]) -> dict[
 async def get_diagnostics(profile: str = "default") -> dict[str, Any]:
     profile = _clean_turbo_profile(profile)
     checks: list[dict[str, Any]] = [
-        {"id": "plugin_backend", "label": "Backend del plugin", "required": True, "status": "ok", "detail": "La API del plugin respondió correctamente.", "action": "hermes plugins doctor hermes-bots-console --ci"},
-        {"id": "hermes_runtime", "label": "Hermes Gateway", "required": False, "status": "manual", "detail": "Esta API no comprueba la conexión WebSocket ni la versión del Gateway.", "action": "hermes doctor"},
-        {"id": "dashboard_auth", "label": "Dashboard autenticado", "required": False, "status": "manual", "detail": "La autenticación la controla Hermes; el plugin no valida sesiones por este endpoint.", "action": "Abrir el Dashboard autenticado"},
-        {"id": "native_groups", "label": "Grupos nativos", "required": False, "status": "manual", "detail": "Comprobá groups.capabilities desde el perfil del Gateway antes de crear una sala.", "action": "Abrir Grupos y comprobar el driver nativo"},
-        {"id": "profile_discovery", "label": "Perfiles Hermes", "required": False, "status": "manual", "detail": "Este endpoint no consulta la lista de perfiles del SDK.", "action": "Abrir Bots y comprobar los perfiles disponibles"},
+        {"id": "plugin_backend", "label": "Plugin backend", "required": True, "status": "ok", "detail": "The plugin API responded successfully.", "action": "hermes plugins doctor hermes-bots-console --ci"},
+        {"id": "hermes_runtime", "label": "Hermes Gateway", "required": False, "status": "manual", "detail": "Check the Gateway WebSocket and version separately.", "action": "hermes doctor"},
+        {"id": "dashboard_auth", "label": "Authenticated dashboard", "required": False, "status": "manual", "detail": "Hermes handles authentication. This endpoint checks only the plugin backend.", "action": "Open the authenticated dashboard"},
+        {"id": "native_groups", "label": "Native groups", "required": False, "status": "manual", "detail": "Check groups.capabilities from the Gateway profile before creating a room.", "action": "Open Groups and check the native driver"},
+        {"id": "profile_discovery", "label": "Hermes profiles", "required": False, "status": "manual", "detail": "Use the SDK to check profile availability.", "action": "Open Bots to check available profiles"},
     ]
     try:
         _profile_storage(profile)
-        checks.append({"id": "profile_storage", "label": "Almacenamiento del perfil", "required": True, "status": "ok", "detail": "Los datos mutables se guardan fuera del bundle instalado.", "action": "Revisar HERMES_HOME y el perfil seleccionado"})
-    except (OSError, ValueError) as exc:
-        checks.append({"id": "profile_storage", "label": "Almacenamiento del perfil", "required": True, "status": "error", "detail": "No se pudo preparar el almacenamiento profile-scoped.", "action": "Revisar permisos y HERMES_HOME", "error": str(exc)[:160]})
-    checks.append({"id": "desktop_viewer", "label": "Visor de escritorio aislado", "required": False, "status": "manual", "detail": "Requiere Bot Desktop y dependencias gráficas del gateway; se valida al abrir el monitor.", "action": "hermes computer-use screen status"})
+        checks.append({"id": "profile_storage", "label": "Profile storage", "required": True, "status": "ok", "detail": "Mutable data is stored outside the installed plugin.", "action": "Check the selected Hermes profile"})
+    except (OSError, ValueError, HTTPException) as exc:
+        checks.append({"id": "profile_storage", "label": "Profile storage", "required": True, "status": "error", "detail": "Could not prepare storage for this profile.", "action": "Check the profile and its storage permissions", "error": str(exc)[:160]})
+    checks.append({"id": "desktop_viewer", "label": "Isolated desktop viewer", "required": False, "status": "manual", "detail": "Requires Bot Desktop and graphics dependencies on the gateway. Open the monitor to check the viewer.", "action": "hermes computer-use screen status"})
     return {"profile": profile, "checks": checks, "ok": all(item["status"] == "ok" for item in checks if item["required"])}
 
 

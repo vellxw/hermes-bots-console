@@ -4,7 +4,7 @@ Status: draft only. Do not publish until the repository URL, release URL and aut
 
 ## English thread
 
-1/ Hermes Bot Command adds a Bots workspace to the Hermes Dashboard: profile roster, bot chat, native groups and profile-scoped Turbo policy.
+1/ Hermes Bot Command adds a Bots workspace to the Hermes Dashboard: profile roster, bot chat, native groups and profile-scoped advisory Turbo preferences.
 
 2/ The plugin keeps mutable state outside the installed bundle. Groups, policy metadata and temporary attachment descriptors live in Hermes profile storage; credentials and chat payloads are not stored there.
 

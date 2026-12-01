@@ -26,6 +26,7 @@ const generatedAssets = new Map([
   [manifest.interaction_core, 'interaction-core.mjs'],
   [manifest.contracts, 'contracts.mjs'],
   [manifest.browser_flow, 'browser-flow.mjs'],
+  [manifest.chat_core, 'chat-core.mjs'],
 ]);
 const assertAssetName = async (name, role, { allowMissing = false } = {}) => {
   if (typeof name !== 'string' || !name || name.includes('/') || name.includes('\\')) throw new Error(`Invalid ${role} asset name: ${name}`);

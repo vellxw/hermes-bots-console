@@ -19,8 +19,7 @@ const manifest = JSON.parse(await readFile(join(project, 'dashboard/manifest.jso
 const activeAssetNames = new Set([
   manifest.entry, manifest.css, manifest.interaction_core,
   manifest.contracts, manifest.browser_flow,
-  // ChatView loads this separately; it is not named in the manifest.
-  'chat-core-v023.mjs',
+  manifest.chat_core,
 ]);
 const excluded = (name) => name === 'catalog-entry.yaml'
   || name.startsWith('backups/')

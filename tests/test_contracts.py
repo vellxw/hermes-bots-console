@@ -16,7 +16,7 @@ class ContractMirrorTests(unittest.TestCase):
         binding = contracts.create_isolation_binding("researcher")
         self.assertEqual(binding["desktop_name"], "hermes:researcher")
         binding["gateway_socket"] = "/run/hermes/writer/gateway.sock"
-        with self.assertRaisesRegex(ValueError, "aislamiento"):
+        with self.assertRaisesRegex(ValueError, "isolated by profile"):
             contracts.validate_isolation_binding(binding, "researcher")
 
     def test_authorization_ledger_is_revocable_and_secret_free(self):
@@ -24,7 +24,7 @@ class ContractMirrorTests(unittest.TestCase):
         ledger = contracts.grant_authorization(ledger, {"grant_id": "g1", "service": "gmail", "account": "demo@example.com", "capabilities": ["read"], "persistent": True}, now=1700000000000)
         self.assertTrue(contracts.is_authorization_active(ledger, "g1", "read"))
         self.assertEqual(ledger["grants"][0]["owner"]["profile"], "researcher")
-        with self.assertRaisesRegex(ValueError, "secreto|secreta"):
+        with self.assertRaisesRegex(ValueError, "[Ss]ecret"):
             contracts.grant_authorization(ledger, {"service": "gmail", "account": "demo@example.com", "capabilities": ["read"], "token": "secret"})
         revoked = contracts.revoke_authorization(ledger, "g1", now=1700000000001)
         self.assertFalse(contracts.is_authorization_active(revoked, "g1", "read"))
@@ -41,9 +41,9 @@ class ContractMirrorTests(unittest.TestCase):
         self.assertFalse("<script>" in response["markdown"]["source"])
         with self.assertRaises(ValueError):
             contracts.normalize_multimodal_response({"profile": "researcher", "text": "x", "data_url": "data:audio/webm;base64,secret"})
-        with self.assertRaisesRegex(ValueError, "contrato|profile"):
+        with self.assertRaisesRegex(ValueError, "profile-scoped contract"):
             contracts.normalize_attachment_descriptor({"name": "x.md", "type": "text/markdown", "size": 2, "storage_key": "hermes-bots-console://researcherish/a1"}, "researcher")
-        with self.assertRaisesRegex(ValueError, "contrato|profile"):
+        with self.assertRaisesRegex(ValueError, "profile-scoped contract"):
             contracts.normalize_attachment_descriptor({"name": "x.md", "type": "text/markdown", "size": 2, "storage_key": "https://researcher/a1"}, "researcher")
 
     def test_dry_run_fixture_contains_all_surfaces(self):
